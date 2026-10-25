@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "Default (placeholder)",
+  "description": "Default placeholder layout for GeezKey",
+  "layers": {
+    "base": {
+      "KEY_A": "ሀ",
+      "KEY_S": "ሰ",
+      "KEY_D": "ደ",
+      "KEY_F": "ፈ",
+      "KEY_G": "ገ"
+    },
+    "shift": {}
+  }
+}
