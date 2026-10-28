@@ -59,7 +59,7 @@ The following keys are **NEVER** mappable and must always pass through untouched
 ## Mapping Values
 - **Length**: Exactly one Unicode code point (string of length 1). Multi-character values are rejected in v1.
 - **Normalization**: Stored in Unicode Normalization Form C (NFC).
-- **Disallowed**: Control characters, Unicode surrogates, and whitespace-only strings (except mappings from `KEY_SPACE`).
+- **Disallowed**: Control characters, Unicode surrogates, and whitespace-only strings.
 
 ## Validation & Warnings
 - **Duplicate Characters**: Mapping the identical output character to multiple keys within the same layer is treated as a **WARNING**, not a fatal error.
