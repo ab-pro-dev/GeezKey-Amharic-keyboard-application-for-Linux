@@ -20,6 +20,12 @@ from gi.repository import Gtk
 from geezkey.app.assignments_page import AssignmentsPage
 from geezkey.app.home_page import HomePage
 from geezkey.app.layout_page import LayoutPage
+from geezkey.app.preferences_page import (
+    PreferencesPage,
+    apply_theme,
+    load_preferences,
+)
+from geezkey.app.shortcuts_page import ShortcutsPage
 from geezkey.core.config_manager import ConfigManager
 
 APP_ID = "org.geezkey.GeezKey"
@@ -42,9 +48,14 @@ if HAS_ADW:
             config_dir = Path.home() / ".config" / "geezkey"
             config_manager = ConfigManager(config_dir)
 
+            prefs = load_preferences(config_manager)
+            apply_theme(prefs.get("theme", "system"))
+
             self.home_page = HomePage(config_manager=config_manager)
             self.layout_page = LayoutPage(config_manager=config_manager)
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
+            self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
+            self.preferences_page = PreferencesPage(config_manager=config_manager)
 
             stack.add_titled_with_icon(
                 self.home_page, "home", "Home", "user-home-symbolic"
@@ -57,6 +68,18 @@ if HAS_ADW:
                 "assignments",
                 "Key Assignments",
                 "accessories-character-map-symbolic",
+            )
+            stack.add_titled_with_icon(
+                self.shortcuts_page,
+                "shortcuts",
+                "Shortcuts",
+                "preferences-desktop-keyboard-shortcuts-symbolic",
+            )
+            stack.add_titled_with_icon(
+                self.preferences_page,
+                "preferences",
+                "Preferences",
+                "preferences-system-symbolic",
             )
 
             switcher = Adw.ViewSwitcher(stack=stack)
@@ -128,13 +151,20 @@ else:
             config_dir = Path.home() / ".config" / "geezkey"
             config_manager = ConfigManager(config_dir)
 
+            prefs = load_preferences(config_manager)
+            apply_theme(prefs.get("theme", "system"))
+
             self.home_page = HomePage(config_manager=config_manager)
             self.layout_page = LayoutPage(config_manager=config_manager)
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
+            self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
+            self.preferences_page = PreferencesPage(config_manager=config_manager)
 
             stack.add_titled(self.home_page, "home", "Home")
             stack.add_titled(self.layout_page, "layout", "Keyboard Layout")
             stack.add_titled(self.assignments_page, "assignments", "Key Assignments")
+            stack.add_titled(self.shortcuts_page, "shortcuts", "Shortcuts")
+            stack.add_titled(self.preferences_page, "preferences", "Preferences")
 
             switcher = Gtk.StackSwitcher(stack=stack)
             header.set_title_widget(switcher)
