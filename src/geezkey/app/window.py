@@ -18,6 +18,7 @@ except (ValueError, ImportError):
 from gi.repository import Gtk
 
 from geezkey.app.home_page import HomePage
+from geezkey.app.layout_page import LayoutPage
 from geezkey.core.config_manager import ConfigManager
 
 APP_ID = "org.geezkey.GeezKey"
@@ -31,15 +32,31 @@ if HAS_ADW:
         def __init__(self, application: Adw.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
-            self.set_default_size(680, 560)
+            self.set_default_size(780, 580)
 
             toolbar_view = Adw.ToolbarView()
             header = Adw.HeaderBar()
-            toolbar_view.add_top_bar(header)
 
+            stack = Adw.ViewStack()
             config_dir = Path.home() / ".config" / "geezkey"
-            self.home_page = HomePage(config_manager=ConfigManager(config_dir))
-            toolbar_view.set_content(self.home_page)
+            config_manager = ConfigManager(config_dir)
+
+            self.home_page = HomePage(config_manager=config_manager)
+            self.layout_page = LayoutPage(config_manager=config_manager)
+
+            stack.add_titled_with_icon(
+                self.home_page, "home", "Home", "user-home-symbolic"
+            )
+            stack.add_titled_with_icon(
+                self.layout_page, "layout", "Keyboard Layout", "input-keyboard-symbolic"
+            )
+
+            switcher = Adw.ViewSwitcher(stack=stack)
+            switcher.set_policy(Adw.ViewSwitcherPolicy.WIDE)
+            header.set_title_widget(switcher)
+
+            toolbar_view.add_top_bar(header)
+            toolbar_view.set_content(stack)
 
             self.set_content(toolbar_view)
 
@@ -63,15 +80,26 @@ else:
         def __init__(self, application: Gtk.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
-            self.set_default_size(680, 560)
+            self.set_default_size(780, 580)
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             header = Gtk.HeaderBar()
-            box.append(header)
 
+            stack = Gtk.Stack()
             config_dir = Path.home() / ".config" / "geezkey"
-            self.home_page = HomePage(config_manager=ConfigManager(config_dir))
-            box.append(self.home_page)
+            config_manager = ConfigManager(config_dir)
+
+            self.home_page = HomePage(config_manager=config_manager)
+            self.layout_page = LayoutPage(config_manager=config_manager)
+
+            stack.add_titled(self.home_page, "home", "Home")
+            stack.add_titled(self.layout_page, "layout", "Keyboard Layout")
+
+            switcher = Gtk.StackSwitcher(stack=stack)
+            header.set_title_widget(switcher)
+
+            box.append(header)
+            box.append(stack)
 
             self.set_child(box)
 
