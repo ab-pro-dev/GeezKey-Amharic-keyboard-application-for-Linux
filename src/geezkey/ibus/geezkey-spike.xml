@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GeezKey Spike IBus Component Specification -->
+<component>
+	<name>org.freedesktop.IBus.GeezKeySpike</name>
+	<description>GeezKey Spike Debug Component</description>
+	<version>0.1.0</version>
+	<license>MIT</license>
+	<author>Abera Hagazi</author>
+	<homepage>https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux</homepage>
+	<exec>/home/abpro/Documents/GeezKey/src/geezkey/ibus/run_spike.sh</exec>
+	<textdomain>geezkey</textdomain>
+	<engines>
+		<engine>
+			<name>geezkeyspike</name>
+			<longname>GeezKey Spike (Amharic)</longname>
+			<description>Amharic input method spike engine</description>
+			<language>am</language>
+			<license>MIT</license>
+			<author>Abera Hagazi</author>
+			<icon></icon>
+			<layout>us</layout>
+			<rank>0</rank>
+		</engine>
+	</engines>
+</component>

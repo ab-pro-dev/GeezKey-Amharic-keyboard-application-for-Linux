@@ -1,2 +1,3 @@
 #!/bin/sh
-exec /home/abpro/Documents/GeezKey/.venv/bin/python /home/abpro/Documents/GeezKey/scripts/ibus_spike.py "$@"
+mkdir -p "$HOME/.cache/geezkey"
+exec /home/abpro/Documents/GeezKey/.venv/bin/python -u /home/abpro/Documents/GeezKey/src/geezkey/ibus/engine.py "$@" >> "$HOME/.cache/geezkey/engine.log" 2>&1
