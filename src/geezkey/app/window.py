@@ -17,6 +17,7 @@ except (ValueError, ImportError):
 
 from gi.repository import Gtk
 
+from geezkey.app.assignments_page import AssignmentsPage
 from geezkey.app.home_page import HomePage
 from geezkey.app.layout_page import LayoutPage
 from geezkey.core.config_manager import ConfigManager
@@ -32,7 +33,7 @@ if HAS_ADW:
         def __init__(self, application: Adw.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
-            self.set_default_size(780, 580)
+            self.set_default_size(840, 620)
 
             toolbar_view = Adw.ToolbarView()
             header = Adw.HeaderBar()
@@ -43,6 +44,7 @@ if HAS_ADW:
 
             self.home_page = HomePage(config_manager=config_manager)
             self.layout_page = LayoutPage(config_manager=config_manager)
+            self.assignments_page = AssignmentsPage(config_manager=config_manager)
 
             stack.add_titled_with_icon(
                 self.home_page, "home", "Home", "user-home-symbolic"
@@ -50,10 +52,47 @@ if HAS_ADW:
             stack.add_titled_with_icon(
                 self.layout_page, "layout", "Keyboard Layout", "input-keyboard-symbolic"
             )
+            stack.add_titled_with_icon(
+                self.assignments_page,
+                "assignments",
+                "Key Assignments",
+                "accessories-character-map-symbolic",
+            )
 
             switcher = Adw.ViewSwitcher(stack=stack)
             switcher.set_policy(Adw.ViewSwitcherPolicy.WIDE)
             header.set_title_widget(switcher)
+
+            self._previous_page = self.home_page
+            self._switching = False
+
+            def on_visible_child_changed(stk: Adw.ViewStack, _param: Any) -> None:
+                if self._switching:
+                    return
+
+                new_child = stk.get_visible_child()
+                if (
+                    self._previous_page == self.assignments_page
+                    and self.assignments_page.has_unsaved_changes()
+                ):
+                    self._switching = True
+                    stk.set_visible_child(self.assignments_page)
+                    self._switching = False
+
+                    def on_discard() -> None:
+                        self._previous_page = new_child
+                        self._switching = True
+                        stk.set_visible_child(new_child)
+                        self._switching = False
+
+                    self.assignments_page.prompt_unsaved_changes(
+                        parent_window=self, on_discard=on_discard
+                    )
+                    return
+
+                self._previous_page = new_child
+
+            stack.connect("notify::visible-child", on_visible_child_changed)
 
             toolbar_view.add_top_bar(header)
             toolbar_view.set_content(stack)
@@ -80,7 +119,7 @@ else:
         def __init__(self, application: Gtk.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
-            self.set_default_size(780, 580)
+            self.set_default_size(840, 620)
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             header = Gtk.HeaderBar()
@@ -91,12 +130,45 @@ else:
 
             self.home_page = HomePage(config_manager=config_manager)
             self.layout_page = LayoutPage(config_manager=config_manager)
+            self.assignments_page = AssignmentsPage(config_manager=config_manager)
 
             stack.add_titled(self.home_page, "home", "Home")
             stack.add_titled(self.layout_page, "layout", "Keyboard Layout")
+            stack.add_titled(self.assignments_page, "assignments", "Key Assignments")
 
             switcher = Gtk.StackSwitcher(stack=stack)
             header.set_title_widget(switcher)
+
+            self._previous_page = self.home_page
+            self._switching = False
+
+            def on_visible_child_changed(stk: Gtk.Stack, _param: Any) -> None:
+                if self._switching:
+                    return
+
+                new_child = stk.get_visible_child()
+                if (
+                    self._previous_page == self.assignments_page
+                    and self.assignments_page.has_unsaved_changes()
+                ):
+                    self._switching = True
+                    stk.set_visible_child(self.assignments_page)
+                    self._switching = False
+
+                    def on_discard() -> None:
+                        self._previous_page = new_child
+                        self._switching = True
+                        stk.set_visible_child(new_child)
+                        self._switching = False
+
+                    self.assignments_page.prompt_unsaved_changes(
+                        parent_window=self, on_discard=on_discard
+                    )
+                    return
+
+                self._previous_page = new_child
+
+            stack.connect("notify::visible-child", on_visible_child_changed)
 
             box.append(header)
             box.append(stack)
