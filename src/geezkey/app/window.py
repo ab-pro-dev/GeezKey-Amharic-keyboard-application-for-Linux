@@ -17,6 +17,7 @@ except (ValueError, ImportError):
 
 from gi.repository import Gtk
 
+from geezkey.app.about_page import AboutPage
 from geezkey.app.assignments_page import AssignmentsPage
 from geezkey.app.home_page import HomePage
 from geezkey.app.layout_page import LayoutPage
@@ -56,6 +57,7 @@ if HAS_ADW:
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
             self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
             self.preferences_page = PreferencesPage(config_manager=config_manager)
+            self.about_page = AboutPage()
 
             stack.add_titled_with_icon(
                 self.home_page, "home", "Home", "user-home-symbolic"
@@ -80,6 +82,12 @@ if HAS_ADW:
                 "preferences",
                 "Preferences",
                 "preferences-system-symbolic",
+            )
+            stack.add_titled_with_icon(
+                self.about_page,
+                "about",
+                "About",
+                "help-about-symbolic",
             )
 
             switcher = Adw.ViewSwitcher(stack=stack)
@@ -159,12 +167,14 @@ else:
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
             self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
             self.preferences_page = PreferencesPage(config_manager=config_manager)
+            self.about_page = AboutPage()
 
             stack.add_titled(self.home_page, "home", "Home")
             stack.add_titled(self.layout_page, "layout", "Keyboard Layout")
             stack.add_titled(self.assignments_page, "assignments", "Key Assignments")
             stack.add_titled(self.shortcuts_page, "shortcuts", "Shortcuts")
             stack.add_titled(self.preferences_page, "preferences", "Preferences")
+            stack.add_titled(self.about_page, "about", "About")
 
             switcher = Gtk.StackSwitcher(stack=stack)
             header.set_title_widget(switcher)

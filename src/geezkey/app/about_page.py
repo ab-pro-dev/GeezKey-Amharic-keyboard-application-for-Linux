@@ -1,0 +1,149 @@
+"""About page displaying application metadata, version, license, and links."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import tomllib
+from typing import Any
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+try:
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw
+    HAS_ADW = True
+except (ValueError, ImportError):
+    HAS_ADW = False
+
+from gi.repository import Gtk
+
+APP_NAME = "GeezKey"
+APP_DESCRIPTION = (
+    "Input method and layout engine for Amharic and other Ethiopic scripts on Linux."
+)
+GITHUB_URL = (
+    "https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux"
+)
+LICENSE_NAME = "MIT"
+LICENSE_TEXT_REF = "See the LICENSE file in the project repository for full terms."
+
+
+def get_app_version(pyproject_path: Path | None = None) -> str:
+    """Read application version from pyproject.toml.
+
+    Returns the version string or 'unknown' if missing or unparseable. Never raises.
+    """
+    if pyproject_path is None:
+        # Default to repo root pyproject.toml relative to this module
+        pyproject_path = Path(__file__).resolve().parents[3] / "pyproject.toml"
+
+    if not pyproject_path.is_file():
+        return "unknown"
+
+    try:
+        with open(pyproject_path, "rb") as f:
+            data = tomllib.load(f)
+            if isinstance(data, dict):
+                version = data.get("project", {}).get("version")
+                if isinstance(version, str) and version.strip():
+                    return version.strip()
+    except Exception:
+        pass
+
+    return "unknown"
+
+
+if HAS_ADW:
+
+    class AboutPage(Adw.PreferencesPage):
+        """About page implemented with Libadwaita."""
+
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self.set_title("About")
+            self._build_ui()
+
+        def _build_ui(self) -> None:
+            version = get_app_version()
+
+            # Group 1: Application Information
+            app_group = Adw.PreferencesGroup(
+                title=APP_NAME,
+                description=APP_DESCRIPTION,
+            )
+
+            row_version = Adw.ActionRow(
+                title="Version",
+                subtitle=version,
+            )
+            row_version.set_use_markup(False)
+            app_group.add(row_version)
+
+            row_license = Adw.ActionRow(
+                title="License",
+                subtitle=f"{LICENSE_NAME} License — {LICENSE_TEXT_REF}",
+            )
+            row_license.set_use_markup(False)
+            app_group.add(row_license)
+            self.add(app_group)
+
+            # Group 2: Project Links
+            links_group = Adw.PreferencesGroup(
+                title="Project Links",
+                description="Source code and repository",
+            )
+
+            row_repo = Adw.ActionRow(
+                title="GitHub Repository",
+                subtitle=GITHUB_URL,
+            )
+            row_repo.set_use_markup(False)
+
+            link_btn = Gtk.LinkButton(uri=GITHUB_URL, label="Open GitHub")
+            link_btn.set_valign(Gtk.Align.CENTER)
+            row_repo.add_suffix(link_btn)
+
+            links_group.add(row_repo)
+            self.add(links_group)
+
+else:
+
+    class AboutPage(Gtk.Box):
+        """About page fallback for plain GTK 4."""
+
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16, **kwargs)
+            self.set_margin_top(24)
+            self.set_margin_bottom(24)
+            self.set_margin_start(24)
+            self.set_margin_end(24)
+            self._build_ui()
+
+        def _build_ui(self) -> None:
+            version = get_app_version()
+
+            title = Gtk.Label(label=APP_NAME, halign=Gtk.Align.START)
+            title.add_css_class("title-1")
+            self.append(title)
+
+            desc = Gtk.Label(label=APP_DESCRIPTION, halign=Gtk.Align.START)
+            desc.set_wrap(True)
+            self.append(desc)
+
+            v_lbl = Gtk.Label(
+                label=f"Version: {version}",
+                halign=Gtk.Align.START,
+            )
+            self.append(v_lbl)
+
+            lic_lbl = Gtk.Label(
+                label=f"License: {LICENSE_NAME} ({LICENSE_TEXT_REF})",
+                halign=Gtk.Align.START,
+            )
+            lic_lbl.set_wrap(True)
+            self.append(lic_lbl)
+
+            btn = Gtk.LinkButton(uri=GITHUB_URL, label="GitHub Repository")
+            btn.set_halign(Gtk.Align.START)
+            self.append(btn)
