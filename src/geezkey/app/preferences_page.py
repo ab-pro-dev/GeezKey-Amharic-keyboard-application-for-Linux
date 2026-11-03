@@ -19,6 +19,11 @@ except (ValueError, ImportError):
 from gi.repository import Gtk
 
 from geezkey.core.config_manager import ConfigManager
+from geezkey.services.autostart_service import (
+    disable_autostart,
+    enable_autostart,
+    is_autostart_enabled,
+)
 
 DEFAULT_PREFERENCES: dict[str, Any] = {
     "theme": "system",
@@ -189,7 +194,8 @@ if HAS_ADW:
                 title="Launch on Login",
                 subtitle="Start GeezKey automatically upon user login",
             )
-            self.login_row.set_active(prefs.get("launch_on_login", False))
+            initial_autostart = is_autostart_enabled() or prefs.get("launch_on_login", False)
+            self.login_row.set_active(initial_autostart)
             self.login_row.connect("notify::active", self._on_login_changed)
             startup_group.add(self.login_row)
             self.add(startup_group)
@@ -213,6 +219,10 @@ if HAS_ADW:
                 return
             active = row.get_active()
             save_preference(self.config_manager, "launch_on_login", active)
+            if active:
+                enable_autostart()
+            else:
+                disable_autostart()
 
 else:
 
@@ -261,7 +271,8 @@ else:
             login_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             login_box.append(Gtk.Label(label="Launch on Login:", halign=Gtk.Align.START))
             self.login_switch = Gtk.Switch()
-            self.login_switch.set_active(prefs.get("launch_on_login", False))
+            initial_autostart = is_autostart_enabled() or prefs.get("launch_on_login", False)
+            self.login_switch.set_active(initial_autostart)
             self.login_switch.connect("notify::active", self._on_login_changed)
             login_box.append(self.login_switch)
             self.append(login_box)
@@ -282,4 +293,9 @@ else:
         def _on_login_changed(self, switch: Gtk.Switch, _param: Any) -> None:
             if self._loading:
                 return
-            save_preference(self.config_manager, "launch_on_login", switch.get_active())
+            active = switch.get_active()
+            save_preference(self.config_manager, "launch_on_login", active)
+            if active:
+                enable_autostart()
+            else:
+                disable_autostart()
