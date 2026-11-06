@@ -1,12 +1,82 @@
 """Main entry point for GeezKey desktop application."""
 
+from __future__ import annotations
+
 import sys
-from geezkey.app.window import create_application
+from typing import Any, Sequence
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+try:
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw
+    HAS_ADW = True
+except (ValueError, ImportError):
+    HAS_ADW = False
+
+from gi.repository import Gio, GLib, Gtk
+
+from geezkey.app.window import GeezKeyWindow
+
+APP_ID = "org.geezkey.GeezKey"
 
 
-def main() -> int:
+def parse_minimized_flag(argv: Sequence[str]) -> bool:
+    """Pure helper to check if --minimized or -m is present in arguments."""
+    return "--minimized" in argv or "-m" in argv
+
+
+BaseApp = Adw.Application if HAS_ADW else Gtk.Application
+
+
+class GeezKeyApplication(BaseApp):
+    """Application shell for GeezKey supporting minimized startup."""
+
+    def __init__(self, application_id: str = APP_ID, **kwargs: Any) -> None:
+        super().__init__(application_id=application_id, **kwargs)
+        self._start_minimized: bool = False
+        self.add_main_option(
+            "minimized",
+            ord("m"),
+            GLib.OptionFlags.NONE,
+            GLib.OptionArg.NONE,
+            "Start minimized in background without presenting window",
+            None,
+        )
+
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", lambda *_: self.quit())
+        self.add_action(quit_action)
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+
+    def do_handle_local_options(self, options: GLib.VariantDict) -> int:
+        if options.contains("minimized"):
+            self._start_minimized = True
+        return -1
+
+    def do_activate(self) -> None:
+        if self._start_minimized:
+            self._start_minimized = False
+            self.hold()
+            return
+
+        win = self.props.active_window
+        if not win:
+            win = GeezKeyWindow(application=self)
+        win.present()
+
+
+def create_application() -> GeezKeyApplication:
+    """Create and return the application instance."""
+    return GeezKeyApplication()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv
     app = create_application()
-    return app.run(sys.argv)
+    return app.run(list(argv))
 
 
 if __name__ == "__main__":

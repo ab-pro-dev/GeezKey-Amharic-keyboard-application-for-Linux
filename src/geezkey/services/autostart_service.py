@@ -8,6 +8,20 @@ import sys
 
 AUTOSTART_DIR = Path.home() / ".config" / "autostart"
 AUTOSTART_PATH = AUTOSTART_DIR / "geezkey.desktop"
+MARKER_LINE = "X-GeezKey-Managed=true"
+
+
+def quote_exec_path(path: str) -> str:
+    """Quote an executable path for XDG desktop Exec key if it contains spaces."""
+    if " " in path or "\t" in path:
+        escaped = (
+            path.replace("\\", "\\\\")
+            .replace('"', '\\"')
+            .replace("$", "\\$")
+            .replace("`", "\\`")
+        )
+        return f'"{escaped}"'
+    return path
 
 
 def get_python_executable(custom_python: str | Path | None = None) -> str:
@@ -34,17 +48,19 @@ def enable_autostart(
     Creates target directory if missing. Never raises; returns (success, message).
     """
     dest = target_path if target_path is not None else AUTOSTART_PATH
-    py_path = get_python_executable(python_exec)
+    raw_py = get_python_executable(python_exec)
+    quoted_py = quote_exec_path(raw_py)
 
     desktop_content = (
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=GeezKey\n"
-        f"Exec={py_path} -m geezkey.main\n"
+        "Comment=Customizable Amharic keyboard\n"
+        f"Exec={quoted_py} -m geezkey.main --minimized\n"
+        "Terminal=false\n"
         "Hidden=false\n"
         "X-GNOME-Autostart-enabled=true\n"
-        "Terminal=false\n"
-        "Comment=GeezKey Amharic Input Method\n"
+        f"{MARKER_LINE}\n"
     )
 
     try:
@@ -55,26 +71,38 @@ def enable_autostart(
         return False, f"Failed to enable autostart: {exc}"
 
 
-def disable_autostart(target_path: Path | None = None) -> tuple[bool, str]:
-    """Remove the XDG autostart desktop entry if present.
+def is_autostart_enabled(target_path: Path | None = None) -> bool:
+    """Check if the XDG autostart desktop entry exists and is managed by GeezKey."""
+    dest = target_path if target_path is not None else AUTOSTART_PATH
+    try:
+        if not dest.is_file():
+            return False
+        content = dest.read_text(encoding="utf-8", errors="replace")
+        return MARKER_LINE in content
+    except Exception:
+        return False
 
-    Never raises; returns (success, message). No error if already absent.
+
+def disable_autostart(target_path: Path | None = None) -> tuple[bool, str]:
+    """Remove the XDG autostart desktop entry if present and managed by GeezKey.
+
+    Leaves foreign files without the marker untouched.
+    Never raises; returns (success, message).
     """
     dest = target_path if target_path is not None else AUTOSTART_PATH
 
     try:
-        if dest.is_file():
-            dest.unlink()
-            return True, f"Autostart disabled; removed {dest}"
-        return True, "Autostart already disabled (file not present)"
+        if not dest.exists():
+            return True, "Autostart already disabled (file not present)"
+
+        if not dest.is_file():
+            return False, f"Target path {dest} is not a regular file"
+
+        content = dest.read_text(encoding="utf-8", errors="replace")
+        if MARKER_LINE not in content:
+            return False, f"File at {dest} is not managed by GeezKey; leaving untouched"
+
+        dest.unlink()
+        return True, f"Autostart disabled; removed {dest}"
     except Exception as exc:
         return False, f"Failed to disable autostart: {exc}"
-
-
-def is_autostart_enabled(target_path: Path | None = None) -> bool:
-    """Check if the XDG autostart desktop entry exists."""
-    dest = target_path if target_path is not None else AUTOSTART_PATH
-    try:
-        return dest.is_file()
-    except Exception:
-        return False

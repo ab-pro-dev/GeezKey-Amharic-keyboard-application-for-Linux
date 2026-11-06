@@ -218,11 +218,15 @@ if HAS_ADW:
             if self._loading:
                 return
             active = row.get_active()
+            success, msg = enable_autostart() if active else disable_autostart()
+            if not success:
+                self._loading = True
+                row.set_active(not active)
+                self._loading = False
+                row.set_subtitle(f"Error: {msg}")
+                return
+            row.set_subtitle("Start GeezKey automatically upon user login")
             save_preference(self.config_manager, "launch_on_login", active)
-            if active:
-                enable_autostart()
-            else:
-                disable_autostart()
 
 else:
 
@@ -277,6 +281,9 @@ else:
             login_box.append(self.login_switch)
             self.append(login_box)
 
+            self.login_status = Gtk.Label(label="", halign=Gtk.Align.START)
+            self.append(self.login_status)
+
         def _on_theme_changed(self, dropdown: Gtk.DropDown, _param: Any) -> None:
             if self._loading:
                 return
@@ -294,8 +301,12 @@ else:
             if self._loading:
                 return
             active = switch.get_active()
+            success, msg = enable_autostart() if active else disable_autostart()
+            if not success:
+                self._loading = True
+                switch.set_active(not active)
+                self._loading = False
+                self.login_status.set_text(f"Error: {msg}")
+                return
+            self.login_status.set_text("")
             save_preference(self.config_manager, "launch_on_login", active)
-            if active:
-                enable_autostart()
-            else:
-                disable_autostart()
