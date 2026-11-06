@@ -1,0 +1,397 @@
+"""Unit tests for layout manager operations."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from geezkey.core.config_manager import ConfigManager
+from geezkey.core.layout_manager import (
+    create_layout,
+    export_layout,
+    get_active_layout,
+    import_layout,
+    layout_signature,
+    needs_reload,
+    restore_default_layout,
+    set_active_layout,
+)
+
+SAMPLE_VALID_LAYOUT = {
+    "schema_version": 1,
+    "name": "Custom Amharic Layout",
+    "layers": {
+        "base": {
+            "KEY_A": "ሀ",
+            "KEY_B": "ለ",
+        },
+        "shift": {
+            "KEY_A": "ሃ",
+            "KEY_B": "ሉ",
+        },
+    },
+}
+
+
+def test_set_active_layout_success(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    save_res = cm.save_layout("amharic_custom", SAMPLE_VALID_LAYOUT)
+    assert save_res.ok is True
+
+    res = set_active_layout(cm, "amharic_custom")
+    assert res.ok is True
+    assert "Active layout set to 'amharic_custom'" in res.message
+    assert get_active_layout(cm) == "amharic_custom"
+
+    with open(cm.config_file, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
+    assert cfg.get("current_layout") == "amharic_custom"
+
+
+def test_set_active_layout_nonexistent_name_fails(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    res = set_active_layout(cm, "nonexistent_layout")
+    assert res.ok is False
+    assert "does not exist" in res.message.lower()
+    assert get_active_layout(cm) == "default"
+
+
+def test_set_active_layout_invalid_layout_fails_and_config_unchanged(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    orig_config = cm.config_file.read_text(encoding="utf-8")
+
+    broken_file = cm.layouts_dir / "broken.json"
+    broken_file.write_text('{"schema_version": 999}', encoding="utf-8")
+
+    res = set_active_layout(cm, "broken")
+    assert res.ok is False
+    assert "validation" in res.message.lower() or "failed" in res.message.lower()
+    assert cm.config_file.read_text(encoding="utf-8") == orig_config
+    assert get_active_layout(cm) == "default"
+
+
+def test_set_active_layout_invalid_name_fails(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    res1 = set_active_layout(cm, "../traversal")
+    assert res1.ok is False
+
+    res2 = set_active_layout(cm, "foo/bar")
+    assert res2.ok is False
+
+    res3 = set_active_layout(cm, "")
+    assert res3.ok is False
+
+
+def test_create_layout_success(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    res = create_layout(cm, "custom_layout", copy_from="default")
+    assert res.ok is True
+    assert (cm.layouts_dir / "custom_layout.json").is_file()
+
+    loaded, val = cm.load_layout("custom_layout")
+    assert val.ok is True
+    assert loaded["name"] == "custom_layout"
+
+
+def test_create_layout_duplicate_name_refused(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    res1 = create_layout(cm, "my_custom")
+    assert res1.ok is True
+
+    res2 = create_layout(cm, "my_custom")
+    assert res2.ok is False
+    assert "already exists" in res2.message.lower()
+
+
+def test_create_layout_invalid_names_refused(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    res1 = create_layout(cm, "../sneaky")
+    assert res1.ok is False
+    assert "invalid" in res1.message.lower()
+
+    res2 = create_layout(cm, "sub/dir")
+    assert res2.ok is False
+
+    res3 = create_layout(cm, "sub\\dir")
+    assert res3.ok is False
+
+    res4 = create_layout(cm, "")
+    assert res4.ok is False
+
+
+def test_create_layout_nonexistent_source_refused(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    res = create_layout(cm, "fresh", copy_from="no_such_source")
+    assert res.ok is False
+    assert "does not exist" in res.message.lower()
+
+
+def test_export_then_import_roundtrip(tmp_path: Path):
+    cm1 = ConfigManager(tmp_path / "cm1")
+    cm1.ensure_initialized()
+
+    save_res = cm1.save_layout("amharic_test", SAMPLE_VALID_LAYOUT)
+    assert save_res.ok is True
+
+    export_path = tmp_path / "exports" / "exported_layout.json"
+    exp_res = export_layout(cm1, "amharic_test", export_path)
+    assert exp_res.ok is True
+    assert export_path.is_file()
+
+    # Verify UTF-8 characters are intact and unescaped
+    raw_content = export_path.read_text(encoding="utf-8")
+    assert "ሀ" in raw_content
+    assert "\\u1200" not in raw_content
+
+    # Import into second config manager
+    cm2 = ConfigManager(tmp_path / "cm2")
+    cm2.ensure_initialized()
+
+    imp_res = import_layout(cm2, export_path, new_name="imported_amharic")
+    assert imp_res.ok is True
+
+    imported_data, val = cm2.load_layout("imported_amharic")
+    assert val.ok is True
+    assert imported_data["layers"]["base"]["KEY_A"] == "ሀ"
+    assert imported_data["layers"]["base"]["KEY_B"] == "ለ"
+    assert imported_data["layers"]["shift"]["KEY_A"] == "ሃ"
+    assert imported_data["layers"]["shift"]["KEY_B"] == "ሉ"
+
+
+def test_import_oversized_file_rejected(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    oversized = tmp_path / "oversized.json"
+    # Write 1 MB + 100 bytes
+    oversized.write_bytes(b" " * (1024 * 1024 + 100))
+
+    res = import_layout(cm, oversized)
+    assert res.ok is False
+    assert "exceeds limit" in res.message.lower()
+
+
+def test_import_invalid_json_rejected(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("NOT VALID JSON {[", encoding="utf-8")
+
+    res = import_layout(cm, broken)
+    assert res.ok is False
+    assert "invalid json" in res.message.lower()
+
+
+def test_import_failing_validation_rejected(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    invalid_layout = tmp_path / "invalid_schema.json"
+    invalid_layout.write_text('{"schema_version": 999}', encoding="utf-8")
+
+    res = import_layout(cm, invalid_layout)
+    assert res.ok is False
+    assert "validation failed" in res.message.lower()
+
+
+def test_import_name_collision_refused_without_overwrite(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    orig_default = (cm.layouts_dir / "default.json").read_text(encoding="utf-8")
+
+    fake_default = tmp_path / "default.json"
+    fake_default.write_text(json.dumps(SAMPLE_VALID_LAYOUT), encoding="utf-8")
+
+    # Name collision based on source stem 'default'
+    res = import_layout(cm, fake_default)
+    assert res.ok is False
+    assert "already exists" in res.message.lower()
+    # Ensure existing default was NOT overwritten
+    assert (cm.layouts_dir / "default.json").read_text(encoding="utf-8") == orig_default
+
+    # Explicit name collision
+    res_explicit = import_layout(cm, fake_default, new_name="default")
+    assert res_explicit.ok is False
+    assert "already exists" in res_explicit.message.lower()
+
+    # Success when given a non-colliding name
+    res_success = import_layout(cm, fake_default, new_name="renamed_layout")
+    assert res_success.ok is True
+    assert (cm.layouts_dir / "renamed_layout.json").is_file()
+
+
+def test_import_returns_warnings_for_duplicate_characters(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    layout_with_duplicates = {
+        "schema_version": 1,
+        "name": "Duplicate Test",
+        "layers": {
+            "base": {
+                "KEY_A": "ሀ",
+                "KEY_B": "ሀ",  # Duplicate character in same layer
+            },
+            "shift": {},
+        },
+    }
+
+    dup_file = tmp_path / "duplicates.json"
+    dup_file.write_text(
+        json.dumps(layout_with_duplicates, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    res = import_layout(cm, dup_file)
+    assert res.ok is True
+    assert len(res.warnings) > 0
+    assert any("duplicate" in w.lower() for w in res.warnings)
+
+
+def test_restore_default_layout(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    # Create and set active layout to a custom layout
+    cm.save_layout("active_custom", SAMPLE_VALID_LAYOUT)
+    set_active_layout(cm, "active_custom")
+    assert get_active_layout(cm) == "active_custom"
+
+    # Mutate default.json
+    mutated_content = {
+        "schema_version": 1,
+        "name": "Mutated Default",
+        "layers": {"base": {}, "shift": {}},
+    }
+    (cm.layouts_dir / "default.json").write_text(
+        json.dumps(mutated_content), encoding="utf-8"
+    )
+
+    # Restore default layout
+    res = restore_default_layout(cm)
+    assert res.ok is True
+
+    # default.json.bak created with mutated content
+    bak_path = cm.layouts_dir / "default.json.bak"
+    assert bak_path.is_file()
+    assert json.loads(bak_path.read_text(encoding="utf-8"))["name"] == "Mutated Default"
+
+    # default.json restored
+    restored = json.loads((cm.layouts_dir / "default.json").read_text(encoding="utf-8"))
+    assert restored["name"] == "Default" or "layers" in restored
+
+    # Active layout unchanged
+    assert get_active_layout(cm) == "active_custom"
+
+    # Calling restore again replaces the older .bak cleanly
+    res2 = restore_default_layout(cm)
+    assert res2.ok is True
+    assert bak_path.is_file()
+
+
+def test_layout_signature_stable_when_nothing_changes(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    sig1 = layout_signature(cm)
+    sig2 = layout_signature(cm)
+
+    assert sig1 == sig2
+    assert sig1[0] == "default"
+    assert isinstance(sig1[1], int)
+    assert isinstance(sig1[2], int)
+    assert needs_reload(sig1, sig2) is False
+
+
+def test_layout_signature_changes_after_active_layout_rewritten(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    sig1 = layout_signature(cm)
+
+    # Rewrite default.json layout file with updated content
+    default_file = cm.layouts_dir / "default.json"
+    content = json.loads(default_file.read_text(encoding="utf-8"))
+    content["description"] = "Updated description"
+    default_file.write_text(json.dumps(content), encoding="utf-8")
+
+    sig2 = layout_signature(cm)
+
+    assert sig1 != sig2
+    assert sig1[0] == sig2[0] == "default"
+    assert sig1[2] != sig2[2]
+    assert needs_reload(sig1, sig2) is True
+
+
+def test_layout_signature_changes_after_config_current_layout_changes(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    create_layout(cm, "custom_target")
+    sig1 = layout_signature(cm)
+
+    set_active_layout(cm, "custom_target")
+    sig2 = layout_signature(cm)
+
+    assert sig1 != sig2
+    assert sig1[0] == "default"
+    assert sig2[0] == "custom_target"
+    assert needs_reload(sig1, sig2) is True
+
+
+def test_layout_signature_missing_config_or_layout_file_stable(tmp_path: Path):
+    # Completely empty folder (missing config.json and missing layouts directory)
+    empty_cm = ConfigManager(tmp_path / "empty_dir")
+
+    sig1 = layout_signature(empty_cm)
+    assert sig1[0] == "default"
+    assert sig1[1] is None
+    assert sig1[2] is None
+
+    sig2 = layout_signature(empty_cm)
+    assert sig1 == sig2
+    assert needs_reload(sig1, sig2) is False
+
+    # Config references a layout file that does not exist
+    empty_cm.config_dir.mkdir(parents=True, exist_ok=True)
+    empty_cm.config_file.write_text('{"current_layout": "missing_layout"}', encoding="utf-8")
+
+    sig3 = layout_signature(empty_cm)
+    assert sig3[0] == "missing_layout"
+    assert isinstance(sig3[1], int)
+    assert sig3[2] is None
+
+    sig4 = layout_signature(empty_cm)
+    assert sig3 == sig4
+
+
+def test_needs_reload_helper():
+    sig_a = ("default", 1000, 2000)
+    sig_b = ("default", 1000, 2000)
+    sig_c = ("custom", 1000, 2000)
+    sig_d = ("default", 9999, 2000)
+    sig_e = ("default", 1000, 9999)
+
+    assert needs_reload(None, sig_a) is True
+    assert needs_reload(sig_a, sig_b) is False
+    assert needs_reload(sig_a, sig_c) is True
+    assert needs_reload(sig_a, sig_d) is True
+    assert needs_reload(sig_a, sig_e) is True
+

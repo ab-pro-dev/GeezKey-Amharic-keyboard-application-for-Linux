@@ -52,7 +52,16 @@ if HAS_ADW:
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))
 
-            self.home_page = HomePage(config_manager=config_manager)
+            def on_layout_changed(layout_key: str) -> None:
+                if hasattr(self, "layout_page") and hasattr(self.layout_page, "reload_layout"):
+                    self.layout_page.reload_layout(layout_key)
+                if hasattr(self, "assignments_page") and hasattr(self.assignments_page, "reload_layout"):
+                    self.assignments_page.reload_layout(layout_key)
+
+            self.home_page = HomePage(
+                config_manager=config_manager,
+                on_layout_changed=on_layout_changed,
+            )
             self.layout_page = LayoutPage(config_manager=config_manager)
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
             self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
@@ -122,6 +131,14 @@ if HAS_ADW:
                     return
 
                 self._previous_page = new_child
+                if new_child == self.layout_page and hasattr(self.layout_page, "reload_layout"):
+                    self.layout_page.reload_layout()
+                if (
+                    new_child == self.assignments_page
+                    and hasattr(self.assignments_page, "reload_layout")
+                    and not self.assignments_page.has_unsaved_changes()
+                ):
+                    self.assignments_page.reload_layout()
 
             stack.connect("notify::visible-child", on_visible_child_changed)
 
@@ -162,7 +179,16 @@ else:
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))
 
-            self.home_page = HomePage(config_manager=config_manager)
+            def on_layout_changed(layout_key: str) -> None:
+                if hasattr(self, "layout_page") and hasattr(self.layout_page, "reload_layout"):
+                    self.layout_page.reload_layout(layout_key)
+                if hasattr(self, "assignments_page") and hasattr(self.assignments_page, "reload_layout"):
+                    self.assignments_page.reload_layout(layout_key)
+
+            self.home_page = HomePage(
+                config_manager=config_manager,
+                on_layout_changed=on_layout_changed,
+            )
             self.layout_page = LayoutPage(config_manager=config_manager)
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
             self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
@@ -207,6 +233,14 @@ else:
                     return
 
                 self._previous_page = new_child
+                if new_child == self.layout_page and hasattr(self.layout_page, "reload_layout"):
+                    self.layout_page.reload_layout()
+                if (
+                    new_child == self.assignments_page
+                    and hasattr(self.assignments_page, "reload_layout")
+                    and not self.assignments_page.has_unsaved_changes()
+                ):
+                    self.assignments_page.reload_layout()
 
             stack.connect("notify::visible-child", on_visible_child_changed)
 

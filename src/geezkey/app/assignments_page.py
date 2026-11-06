@@ -120,6 +120,22 @@ class AssignmentsPage(Gtk.Box):
 
         self._build_ui()
 
+    def reload_layout(self, layout_key: str | None = None) -> None:
+        """Reload the key assignment session for the active layout."""
+        if layout_key is None:
+            layout_key = get_active_layout_key(self.config_manager)
+        self.layout_key = layout_key
+        layout_data, _ = self.config_manager.load_layout(self.layout_key)
+        self.session = LayoutEditSession(layout_data)
+        self._selected_key_data = None
+        self._key_button_map.clear()
+        child = self.get_first_child()
+        while child is not None:
+            next_child = child.get_next_sibling()
+            self.remove(child)
+            child = next_child
+        self._build_ui()
+
     def has_unsaved_changes(self) -> bool:
         """Check whether the edit session has unsaved modifications."""
         return self.session.has_unsaved_changes()

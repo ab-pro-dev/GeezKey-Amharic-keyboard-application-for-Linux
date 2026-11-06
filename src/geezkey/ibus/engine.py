@@ -16,6 +16,7 @@ gi.require_version("IBus", "1.0")
 from gi.repository import GLib, IBus
 
 from geezkey.core.config_manager import ConfigManager
+from geezkey.core.layout_manager import layout_signature, needs_reload
 from geezkey.core.mapping_engine import MappingEngine
 
 LOG_DIR = Path.home() / ".cache" / "geezkey"
@@ -127,31 +128,115 @@ def init_mapping_engine(config_dir: Path | None = None) -> MappingEngine:
 class GeezKeyEngine(IBus.Engine):
     """Production IBus engine for GeezKey."""
 
+    config_manager: ConfigManager | None = None
     mapping_engine: MappingEngine | None = None
+    current_signature: tuple[str, int | None, int | None] | None = None
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, config_dir: Path | None = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        if GeezKeyEngine.mapping_engine is None:
-            GeezKeyEngine.mapping_engine = init_mapping_engine()
+        if config_dir is not None:
+            self.config_manager = ConfigManager(config_dir)
+            self.config_manager.ensure_initialized()
+
+        cm = getattr(self, "config_manager", None) or GeezKeyEngine.config_manager
+        if cm is None:
+            cm = ConfigManager(Path.home() / ".config" / "geezkey")
+            cm.ensure_initialized()
+            GeezKeyEngine.config_manager = cm
+
+        if GeezKeyEngine.mapping_engine is None or config_dir is not None:
+            engine = init_mapping_engine(cm.config_dir)
+            sig = layout_signature(cm)
+            if config_dir is not None:
+                self.mapping_engine = engine
+                self.current_signature = sig
+            else:
+                GeezKeyEngine.mapping_engine = engine
+                GeezKeyEngine.current_signature = sig
+
         log(f"[ENGINE INIT] object_path={self.get_object_path()}")
+
+    def maybe_reload_layout(self) -> None:
+        """Check layout signature and reload mapping engine if layout changed."""
+        cm = getattr(self, "config_manager", None) or GeezKeyEngine.config_manager
+        if cm is None:
+            cm = ConfigManager(Path.home() / ".config" / "geezkey")
+            cm.ensure_initialized()
+            GeezKeyEngine.config_manager = cm
+
+        new_sig = layout_signature(cm)
+        old_sig = getattr(self, "current_signature", None) or GeezKeyEngine.current_signature
+
+        if old_sig is None:
+            if hasattr(self, "current_signature") and self.current_signature is not None:
+                self.current_signature = new_sig
+            else:
+                GeezKeyEngine.current_signature = new_sig
+            return
+
+        if not needs_reload(old_sig, new_sig):
+            return
+
+        old_layout_name = old_sig[0] if old_sig else "unknown"
+        new_layout_name = new_sig[0] if new_sig else "unknown"
+
+        try:
+            new_engine = init_mapping_engine(cm.config_dir)
+            if getattr(self, "config_manager", None) is not None:
+                self.mapping_engine = new_engine
+                self.current_signature = new_sig
+            else:
+                GeezKeyEngine.mapping_engine = new_engine
+                GeezKeyEngine.current_signature = new_sig
+            log(
+                f"[LAYOUT RELOAD] Reloaded layout: old='{old_layout_name}' -> new='{new_layout_name}'"
+            )
+        except Exception as exc:
+            log(f"[LAYOUT RELOAD ERROR] Failed to reload layout: {exc}")
 
     def do_enable(self) -> None:
         log("[ENGINE ENABLED]")
+        self.maybe_reload_layout()
+        try:
+            IBus.Engine.do_enable(self)
+        except (AttributeError, TypeError):
+            pass
 
     def do_disable(self) -> None:
         log("[ENGINE DISABLED]")
+        try:
+            IBus.Engine.do_disable(self)
+        except (AttributeError, TypeError):
+            pass
 
     def do_focus_in(self) -> None:
         log("[ENGINE FOCUS IN]")
+        self.maybe_reload_layout()
+        try:
+            IBus.Engine.do_focus_in(self)
+        except (AttributeError, TypeError):
+            pass
 
     def do_focus_out(self) -> None:
         log("[ENGINE FOCUS OUT]")
+        try:
+            IBus.Engine.do_focus_out(self)
+        except (AttributeError, TypeError):
+            pass
 
     def do_reset(self) -> None:
         log("[ENGINE RESET]")
+        try:
+            IBus.Engine.do_reset(self)
+        except (AttributeError, TypeError):
+            pass
 
     def do_set_capabilities(self, cap: int) -> None:
         log(f"[ENGINE CAPABILITIES] cap={cap}")
+        try:
+            IBus.Engine.do_set_capabilities(self, cap)
+        except (AttributeError, TypeError):
+            pass
 
     def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
         # Ignore key release events
@@ -206,7 +291,11 @@ def main() -> None:
         sys.exit(1)
 
     # Pre-initialize mapping engine
-    GeezKeyEngine.mapping_engine = init_mapping_engine()
+    cm = ConfigManager(Path.home() / ".config" / "geezkey")
+    cm.ensure_initialized()
+    GeezKeyEngine.config_manager = cm
+    GeezKeyEngine.mapping_engine = init_mapping_engine(cm.config_dir)
+    GeezKeyEngine.current_signature = layout_signature(cm)
 
     factory = IBus.Factory.new(bus.get_connection())
     factory.add_engine("geezkey", GeezKeyEngine)

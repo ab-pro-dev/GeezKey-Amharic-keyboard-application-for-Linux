@@ -172,6 +172,18 @@ class LayoutPage(Gtk.Box):
 
         self._build_ui()
 
+    def reload_layout(self, layout_key: str | None = None) -> None:
+        """Reload the layout data and refresh the visual preview."""
+        if layout_key is None:
+            layout_key = get_active_layout_key(self.config_manager)
+        self.layout_data, _ = self.config_manager.load_layout(layout_key)
+        child = self.get_first_child()
+        while child is not None:
+            next_child = child.get_next_sibling()
+            self.remove(child)
+            child = next_child
+        self._build_ui()
+
     def _build_ui(self) -> None:
         if self.layout_data is None:
             self.config_manager.ensure_initialized()
