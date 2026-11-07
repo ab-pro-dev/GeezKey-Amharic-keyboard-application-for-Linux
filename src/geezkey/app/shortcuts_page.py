@@ -23,6 +23,7 @@ from geezkey.services.shortcut_service import (
     backup_current_binding,
     detect_conflict,
     get_current_bindings,
+    normalize_accelerator,
     normalize_binding,
     restore_binding,
     set_binding,
@@ -60,7 +61,11 @@ def can_apply_shortcut(proposed: str, current_bindings_list: list[str]) -> bool:
     if not cleaned:
         return False
 
-    proposed_norm = normalize_binding(cleaned)
+    ok, canonical_or_err = normalize_accelerator(cleaned)
+    if not ok:
+        return False
+
+    proposed_norm = normalize_binding(canonical_or_err)
     for existing in current_bindings_list:
         if normalize_binding(existing) == proposed_norm:
             return False
@@ -116,6 +121,80 @@ def save_shortcut_backup(
             json.dump(data, f, indent=2)
     except Exception:
         pass
+
+
+def clear_shortcut_backup(
+    config_manager: ConfigManager, schema: str, key: str
+) -> None:
+    """Remove a backed-up shortcut from config.json."""
+    if not config_manager.config_file.is_file():
+        return
+    try:
+        with open(config_manager.config_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            backups = data.get("shortcuts_backup")
+            if isinstance(backups, dict):
+                backup_key = f"{schema} {key}"
+                if backup_key in backups:
+                    del backups[backup_key]
+                    with open(config_manager.config_file, "w", encoding="utf-8") as f:
+                        json.dump(data, f, indent=2)
+    except Exception:
+        pass
+
+
+def apply_shortcut(
+    config_manager: ConfigManager,
+    proposed_text: str,
+    schema: str = TARGET_SCHEMA,
+    key: str = TARGET_KEY,
+) -> tuple[bool, str]:
+    """Validate, canonicalize, back up (first time only), and set shortcut.
+
+    Never raises; returns (success, error_or_canonical).
+    """
+    ok, canonical_or_err = normalize_accelerator(proposed_text)
+    if not ok:
+        return False, canonical_or_err
+
+    canonical = canonical_or_err
+    formatted_val = f"['{canonical}']"
+
+    # Backup current value ONLY if no backup exists yet
+    existing_backup = load_shortcut_backup(config_manager, schema, key)
+    if existing_backup is None:
+        current_raw = backup_current_binding(schema, key)
+        save_shortcut_backup(config_manager, schema, key, current_raw)
+
+    set_ok, err = set_binding(schema, key, formatted_val)
+    if not set_ok:
+        return False, err
+    return True, canonical
+
+
+def restore_shortcut_default(
+    config_manager: ConfigManager,
+    schema: str = TARGET_SCHEMA,
+    key: str = TARGET_KEY,
+) -> tuple[bool, str]:
+    """Restore backed up shortcut and clear the backup from config.
+
+    If no backup exists, returns (False, "Nothing to restore") without modifying anything.
+    """
+    backup_val = load_shortcut_backup(config_manager, schema, key)
+    if backup_val is None:
+        return False, "Nothing to restore"
+
+    restore_val = backup_val
+    if not restore_val.strip() or restore_val.strip() in ("[]", "@as []"):
+        restore_val = "@as []"
+
+    ok, err = restore_binding(schema, key, restore_val)
+    if ok:
+        clear_shortcut_backup(config_manager, schema, key)
+        return True, "Restored original shortcut"
+    return False, err
 
 
 if HAS_ADW:
@@ -210,17 +289,25 @@ if HAS_ADW:
 
         def _check_conflicts(self) -> None:
             proposed = self.entry_row.get_text().strip()
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-
-            can_apply = can_apply_shortcut(proposed, gnome_switch)
-            self.btn_apply.set_sensitive(can_apply)
-
             if not proposed:
+                self.btn_apply.set_sensitive(False)
                 self.conflict_row.set_subtitle("Enter a shortcut to test for conflicts.")
                 return
 
-            conflicts = detect_conflict(proposed, current_bindings)
+            ok, canonical_or_err = normalize_accelerator(proposed)
+            if not ok:
+                self.btn_apply.set_sensitive(False)
+                self.conflict_row.set_subtitle(f"⚠️ {canonical_or_err}")
+                return
+
+            canonical = canonical_or_err
+            current_bindings = get_current_bindings()
+            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
+
+            can_apply = can_apply_shortcut(canonical, gnome_switch)
+            self.btn_apply.set_sensitive(can_apply)
+
+            conflicts = detect_conflict(canonical, current_bindings)
             if conflicts:
                 self.conflict_row.set_subtitle(f"⚠️ {'; '.join(conflicts)}")
             else:
@@ -231,9 +318,15 @@ if HAS_ADW:
             if not proposed:
                 return
 
+            ok, canonical_or_err = normalize_accelerator(proposed)
+            if not ok:
+                self.conflict_row.set_subtitle(f"⚠️ {canonical_or_err}")
+                return
+
+            canonical = canonical_or_err
             current_bindings = get_current_bindings()
-            conflicts = detect_conflict(proposed, current_bindings)
-            formatted_val = f"['{proposed}']"
+            conflicts = detect_conflict(canonical, current_bindings)
+            formatted_val = f"['{canonical}']"
             msg = format_confirmation_message(
                 TARGET_SCHEMA, TARGET_KEY, formatted_val, conflicts
             )
@@ -253,7 +346,7 @@ if HAS_ADW:
 
                 def on_dialog_response(_d: Any, response: str) -> None:
                     if response == "apply":
-                        self._apply_shortcut(formatted_val)
+                        self._apply_shortcut(proposed)
 
                 dialog.connect("response", on_dialog_response)
                 dialog.present(parent)
@@ -269,34 +362,25 @@ if HAS_ADW:
                 def on_alert_finish(_a: Any, res: Any) -> None:
                     try:
                         if alert.choose_finish(res) == 1:
-                            self._apply_shortcut(formatted_val)
+                            self._apply_shortcut(proposed)
                     except Exception:
                         pass
 
                 alert.choose(parent, None, on_alert_finish)
 
-        def _apply_shortcut(self, formatted_val: str) -> None:
-            # 1. Backup current value
-            current_raw = backup_current_binding(TARGET_SCHEMA, TARGET_KEY)
-            if current_raw:
-                save_shortcut_backup(
-                    self.config_manager, TARGET_SCHEMA, TARGET_KEY, current_raw
-                )
-
-            # 2. Set new binding
-            ok, err = set_binding(TARGET_SCHEMA, TARGET_KEY, formatted_val)
+        def _apply_shortcut(self, proposed: str) -> None:
+            ok, msg = apply_shortcut(self.config_manager, proposed, TARGET_SCHEMA, TARGET_KEY)
             self._refresh_display()
             if not ok:
-                self.conflict_row.set_subtitle(f"Error applying shortcut: {err}")
+                self.conflict_row.set_subtitle(f"Error applying shortcut: {msg}")
 
         def _on_restore_clicked(self, _btn: Gtk.Button) -> None:
-            backup_val = load_shortcut_backup(
-                self.config_manager, TARGET_SCHEMA, TARGET_KEY
-            )
-            restore_val = backup_val or "@as []"
-
-            restore_binding(TARGET_SCHEMA, TARGET_KEY, restore_val)
-            self._refresh_display()
+            ok, msg = restore_shortcut_default(self.config_manager, TARGET_SCHEMA, TARGET_KEY)
+            if ok:
+                self._refresh_display()
+                self.conflict_row.set_subtitle("✓ Restored original shortcut")
+            else:
+                self.conflict_row.set_subtitle(msg)
 
         def _refresh_display(self) -> None:
             current_bindings = get_current_bindings()
@@ -375,15 +459,23 @@ else:
 
         def _check_conflicts(self) -> None:
             proposed = self.entry_shortcut.get_text().strip()
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-            self.btn_apply.set_sensitive(can_apply_shortcut(proposed, gnome_switch))
-
             if not proposed:
+                self.btn_apply.set_sensitive(False)
                 self.lbl_conflict.set_text("Enter a shortcut to test.")
                 return
 
-            conflicts = detect_conflict(proposed, current_bindings)
+            ok, canonical_or_err = normalize_accelerator(proposed)
+            if not ok:
+                self.btn_apply.set_sensitive(False)
+                self.lbl_conflict.set_text(f"⚠️ {canonical_or_err}")
+                return
+
+            canonical = canonical_or_err
+            current_bindings = get_current_bindings()
+            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
+            self.btn_apply.set_sensitive(can_apply_shortcut(canonical, gnome_switch))
+
+            conflicts = detect_conflict(canonical, current_bindings)
             if conflicts:
                 self.lbl_conflict.set_text(f"⚠️ {'; '.join(conflicts)}")
             else:
@@ -394,21 +486,18 @@ else:
             if not proposed:
                 return
 
-            formatted_val = f"['{proposed}']"
-            current_raw = backup_current_binding(TARGET_SCHEMA, TARGET_KEY)
-            if current_raw:
-                save_shortcut_backup(
-                    self.config_manager, TARGET_SCHEMA, TARGET_KEY, current_raw
-                )
-            set_binding(TARGET_SCHEMA, TARGET_KEY, formatted_val)
+            ok, msg = apply_shortcut(self.config_manager, proposed, TARGET_SCHEMA, TARGET_KEY)
             self._refresh_display()
+            if not ok:
+                self.lbl_conflict.set_text(f"Error applying shortcut: {msg}")
 
         def _on_restore_clicked(self) -> None:
-            backup_val = load_shortcut_backup(
-                self.config_manager, TARGET_SCHEMA, TARGET_KEY
-            )
-            restore_binding(TARGET_SCHEMA, TARGET_KEY, backup_val or "@as []")
-            self._refresh_display()
+            ok, msg = restore_shortcut_default(self.config_manager, TARGET_SCHEMA, TARGET_KEY)
+            if ok:
+                self._refresh_display()
+                self.lbl_conflict.set_text("✓ Restored original shortcut")
+            else:
+                self.lbl_conflict.set_text(msg)
 
         def _refresh_display(self) -> None:
             current_bindings = get_current_bindings()

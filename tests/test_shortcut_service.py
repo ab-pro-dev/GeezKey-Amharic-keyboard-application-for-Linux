@@ -5,10 +5,13 @@ from geezkey.services.shortcut_service import (
     backup_current_binding,
     detect_conflict,
     get_current_bindings,
+    get_gsettings_runner,
+    normalize_accelerator,
     normalize_binding,
     parse_gsettings_list,
     restore_binding,
     set_binding,
+    set_gsettings_runner,
 )
 
 REAL_IBUS_TRIGGER_OUTPUT = (
@@ -173,3 +176,101 @@ def test_backup_and_restore_binding_round_trip(monkeypatch):
     restored_ok, restore_err = restore_binding(schema, key, backed_up)
     assert restored_ok is True
     assert store[(schema, key)] == "@as []"
+
+
+def test_normalize_accelerator_valid_cases():
+    cases = [
+        ("<Control>space", "<Control>space"),
+        ("Ctrl+Space", "<Control>space"),
+        ("ctrl+alt+space", "<Control><Alt>space"),
+        ("Super+Space", "<Super>space"),
+        ("Win+space", "<Super>space"),
+        ("Shift+F1", "<Shift>F1"),
+        ("alt+ctrl+space", "<Control><Alt>space"),
+        ("win+alt+ctrl+shift+space", "<Super><Control><Alt><Shift>space"),
+        ("Meta+Space", "<Super>space"),
+        ("CTRL+SPACE", "<Control>space"),
+        ("Ctrl+a", "<Control>a"),
+        ("Alt+Shift_L", "<Alt>Shift_L"),
+        ("Ctrl++", "<Control>plus"),
+        ("<Control>plus", "<Control>plus"),
+    ]
+    for inp, expected in cases:
+        ok, res = normalize_accelerator(inp)
+        assert ok is True, f"Expected success for '{inp}', got {res}"
+        assert res == expected, f"For '{inp}', expected '{expected}', got '{res}'"
+
+
+def test_normalize_accelerator_invalid_cases():
+    invalid_cases = [
+        ("", "cannot be empty"),
+        ("   ", "cannot be empty"),
+        ("Ctrl", "must include a key"),
+        ("<Control><Alt>", "must include a key"),
+        ("Ctrl+Control+space", "Duplicate modifier"),
+        ("<Control><Ctrl>space", "Duplicate modifier"),
+        ("win+super+space", "Duplicate modifier"),
+        ("Ctrl+foobar", "Unknown key name"),
+        ("Ctrl+a+b", "cannot contain multiple keys"),
+    ]
+    for inp, err_substr in invalid_cases:
+        ok, res = normalize_accelerator(inp)
+        assert ok is False, f"Expected failure for '{inp}', got {res}"
+        assert err_substr in res, f"Expected '{err_substr}' in '{res}'"
+
+
+def test_detect_conflict_ignores_managed_key_holding_proposed_value(monkeypatch):
+    """The conflict check must ignore the key GeezKey manages when it holds the proposed value."""
+    def fake_runner(args):
+        schema, key = args[1], args[2]
+        if schema == "org.gnome.desktop.wm.keybindings" and key == "switch-input-source":
+            return 0, "['<Control>space']", ""
+        if schema == "org.gnome.desktop.wm.keybindings" and key == "switch-input-source-backward":
+            return 0, "@as []", ""
+        if schema == "org.freedesktop.ibus.general.hotkey" and key == "trigger":
+            return 0, "@as []", ""
+        return 0, "@as []", ""
+
+    monkeypatch.setattr(shortcut_service, "_gsettings_runner", fake_runner)
+
+    # Proposed <Control>space already matches switch-input-source; must NOT report conflict with itself
+    conflicts = detect_conflict("<Control>space")
+    assert conflicts == []
+
+
+def test_detect_conflict_still_flags_ibus_and_other_keys(monkeypatch):
+    """Real conflicts with IBus trigger or other keybindings must still be flagged."""
+    def fake_runner(args):
+        schema, key = args[1], args[2]
+        if schema == "org.gnome.desktop.wm.keybindings" and key == "switch-input-source":
+            return 0, "@as []", ""
+        if schema == "org.gnome.desktop.wm.keybindings" and key == "switch-input-source-backward":
+            return 0, "['<Control>space']", ""
+        if schema == "org.freedesktop.ibus.general.hotkey" and key == "trigger":
+            return 0, "['Control+space']", ""
+        return 0, "@as []", ""
+
+    monkeypatch.setattr(shortcut_service, "_gsettings_runner", fake_runner)
+
+    conflicts = detect_conflict("<Control>space")
+    assert len(conflicts) == 2
+    assert any("switch-input-source-backward" in c for c in conflicts)
+    assert any("org.freedesktop.ibus.general.hotkey" in c for c in conflicts)
+
+
+def test_set_and_get_gsettings_runner():
+    """Verify that get_gsettings_runner and set_gsettings_runner properly manage runner injection."""
+    called = []
+
+    def mock_runner(args):
+        called.append(args)
+        return 0, "@as []", ""
+
+    set_gsettings_runner(mock_runner)
+    try:
+        assert get_gsettings_runner() is mock_runner
+        get_current_bindings()
+        assert len(called) >= 1
+    finally:
+        set_gsettings_runner(None)
+
