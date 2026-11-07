@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GeezKey
+Comment=Customizable Amharic keyboard
+Exec=geezkey
+Icon=geezkey
+Terminal=false
+Categories=Utility;
+StartupNotify=true

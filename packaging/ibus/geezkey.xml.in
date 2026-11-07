@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GeezKey IBus Component Specification (Packaging Template)
+  ==========================================================
+  This template is for the system-wide packaged installation (.deb).
+  Its <exec> points to the installed /usr/bin/geezkey-engine command.
+  For local development within a virtualenv, see src/geezkey/ibus/component.xml.
+-->
+<component>
+	<name>org.freedesktop.IBus.GeezKey</name>
+	<description>GeezKey Component</description>
+	<version>1.0.0rc1</version>
+	<license>MIT</license>
+	<author>Abera Hagazi</author>
+	<homepage>https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux</homepage>
+	<exec>/usr/bin/geezkey-engine</exec>
+	<textdomain>geezkey</textdomain>
+	<engines>
+		<engine>
+			<name>geezkey</name>
+			<longname>GeezKey (Amharic)</longname>
+			<description>Customizable Amharic keyboard for Linux</description>
+			<language>am</language>
+			<license>MIT</license>
+			<author>Abera Hagazi</author>
+			<icon>geezkey</icon>
+			<layout>us</layout>
+			<rank>1</rank>
+		</engine>
+	</engines>
+</component>

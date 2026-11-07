@@ -30,24 +30,41 @@ LICENSE_TEXT_REF = "See the LICENSE file in the project repository for full term
 
 
 def get_app_version(pyproject_path: Path | None = None) -> str:
-    """Read application version from pyproject.toml.
+    """Read application version from pyproject.toml or package metadata.
 
     Returns the version string or 'unknown' if missing or unparseable. Never raises.
     """
-    if pyproject_path is None:
-        # Default to repo root pyproject.toml relative to this module
-        pyproject_path = Path(__file__).resolve().parents[3] / "pyproject.toml"
-
-    if not pyproject_path.is_file():
+    if pyproject_path is not None:
+        if not pyproject_path.is_file():
+            return "unknown"
+        try:
+            with open(pyproject_path, "rb") as f:
+                data = tomllib.load(f)
+                if isinstance(data, dict):
+                    version = data.get("project", {}).get("version")
+                    if isinstance(version, str) and version.strip():
+                        return version.strip()
+        except Exception:
+            pass
         return "unknown"
 
+    # Default: check repo pyproject.toml if present (dev mode)
+    repo_pyproject = Path(__file__).resolve().parents[3] / "pyproject.toml"
+    if repo_pyproject.is_file():
+        try:
+            with open(repo_pyproject, "rb") as f:
+                data = tomllib.load(f)
+                if isinstance(data, dict):
+                    version = data.get("project", {}).get("version")
+                    if isinstance(version, str) and version.strip():
+                        return version.strip()
+        except Exception:
+            pass
+
+    # Fall back to importlib.metadata for installed package
     try:
-        with open(pyproject_path, "rb") as f:
-            data = tomllib.load(f)
-            if isinstance(data, dict):
-                version = data.get("project", {}).get("version")
-                if isinstance(version, str) and version.strip():
-                    return version.strip()
+        from importlib.metadata import version
+        return version("geezkey")
     except Exception:
         pass
 

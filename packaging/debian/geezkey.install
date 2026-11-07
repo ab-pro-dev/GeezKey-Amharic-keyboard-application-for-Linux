@@ -1,0 +1,2 @@
+packaging/ibus/geezkey.xml usr/share/ibus/component/
+packaging/geezkey.desktop usr/share/applications/

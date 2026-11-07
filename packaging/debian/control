@@ -1,0 +1,26 @@
+Source: geezkey
+Section: utils
+Priority: optional
+Maintainer: ab-pro-dev <aberahagazi7@gmail.com>
+Rules-Requires-Root: no
+Standards-Version: 4.7.0
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               pybuild-plugin-pyproject,
+               python3-all,
+               python3-setuptools
+Homepage: https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux
+
+Package: geezkey
+Architecture: all
+Depends: ${python3:Depends},
+         ${misc:Depends},
+         python3-gi,
+         gir1.2-gtk-4.0,
+         gir1.2-adw-1,
+         gir1.2-ibus-1.0,
+         ibus
+Description: Customizable Amharic keyboard for Linux
+ GeezKey provides an IBus input method engine for Amharic with customizable
+ key-to-character keyboard layouts, and a GTK 4 and Libadwaita desktop
+ application to edit, import, export, and switch layouts.
