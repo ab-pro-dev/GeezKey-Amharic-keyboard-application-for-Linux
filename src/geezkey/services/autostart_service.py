@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import sys
 
 AUTOSTART_DIR = Path.home() / ".config" / "autostart"
@@ -39,6 +40,27 @@ def get_python_executable(custom_python: str | Path | None = None) -> str:
     return sys.executable or "python3"
 
 
+def get_autostart_exec_command(
+    custom_python: str | Path | None = None,
+    which_cmd: str = "geezkey",
+) -> str:
+    """Determine the Exec command line for the autostart desktop entry.
+
+    When the installed command 'geezkey' is found on PATH via shutil.which(),
+    uses that command path (quoted if needed) + " --minimized".
+    Otherwise, falls back to "<python_executable> -m geezkey.main --minimized".
+    """
+    if custom_python is None:
+        cmd_path = shutil.which(which_cmd)
+        if cmd_path:
+            quoted_cmd = quote_exec_path(cmd_path)
+            return f"{quoted_cmd} --minimized"
+
+    raw_py = get_python_executable(custom_python)
+    quoted_py = quote_exec_path(raw_py)
+    return f"{quoted_py} -m geezkey.main --minimized"
+
+
 def enable_autostart(
     target_path: Path | None = None,
     python_exec: str | Path | None = None,
@@ -48,15 +70,14 @@ def enable_autostart(
     Creates target directory if missing. Never raises; returns (success, message).
     """
     dest = target_path if target_path is not None else AUTOSTART_PATH
-    raw_py = get_python_executable(python_exec)
-    quoted_py = quote_exec_path(raw_py)
+    exec_line = get_autostart_exec_command(custom_python=python_exec)
 
     desktop_content = (
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=GeezKey\n"
         "Comment=Customizable Amharic keyboard\n"
-        f"Exec={quoted_py} -m geezkey.main --minimized\n"
+        f"Exec={exec_line}\n"
         "Terminal=false\n"
         "Hidden=false\n"
         "X-GNOME-Autostart-enabled=true\n"

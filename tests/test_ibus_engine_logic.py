@@ -122,3 +122,187 @@ def test_engine_reload_failure_retains_previous_engine(tmp_path):
         # Old mapping engine kept, no exception raised
         assert engine.mapping_engine is old_mapping
 
+
+def test_setup_engine_logging_creates_and_logs(tmp_path):
+    from geezkey.ibus.engine import setup_engine_logging
+
+    cache_dir = tmp_path / "cache" / "geezkey"
+    ok = setup_engine_logging(cache_dir=cache_dir, redirect_stdio=False)
+    assert ok is True
+
+    log_file = cache_dir / "engine.log"
+    assert log_file.is_file()
+
+
+def test_setup_engine_logging_rotates_over_1mb(tmp_path):
+    from geezkey.ibus.engine import setup_engine_logging
+
+    cache_dir = tmp_path / "cache" / "geezkey"
+    cache_dir.mkdir(parents=True)
+    log_file = cache_dir / "engine.log"
+    old_rotated = cache_dir / "engine.log.1"
+
+    # Pre-populate older rotated file
+    old_rotated.write_text("old rotated content", encoding="utf-8")
+
+    # Create engine.log larger than 1 MB (1024 * 1024 + 10 bytes)
+    log_file.write_bytes(b"X" * (1024 * 1024 + 10))
+
+    ok = setup_engine_logging(cache_dir=cache_dir, redirect_stdio=False)
+    assert ok is True
+
+    # Older engine.log.1 replaced with the large log
+    assert old_rotated.is_file()
+    assert old_rotated.stat().st_size == (1024 * 1024 + 10)
+
+    # Fresh engine.log created
+    assert log_file.is_file()
+    assert log_file.stat().st_size == 0
+
+
+def test_setup_engine_logging_unwritable_cache_dir_never_crashes(tmp_path):
+    from geezkey.ibus.engine import setup_engine_logging
+
+    unwritable = tmp_path / "readonly_cache"
+    unwritable.mkdir()
+    unwritable.chmod(0o555)
+
+    try:
+        ok = setup_engine_logging(cache_dir=unwritable, redirect_stdio=False)
+        assert ok is False
+    finally:
+        unwritable.chmod(0o755)
+
+
+def test_setup_engine_logging_monkeypatched_home_never_touches_real_cache(tmp_path, monkeypatch):
+    from pathlib import Path
+    from geezkey.ibus.engine import setup_engine_logging
+
+    fake_home = tmp_path / "fake_home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    ok = setup_engine_logging(redirect_stdio=False)
+    assert ok is True
+    fake_cache_log = fake_home / ".cache" / "geezkey" / "engine.log"
+    assert fake_cache_log.is_file()
+
+
+def test_setup_engine_logging_redirects_in_subprocess(tmp_path):
+    import subprocess
+    import sys
+
+    code = """
+import sys
+from pathlib import Path
+from geezkey.ibus.engine import setup_engine_logging
+
+cache_dir = Path(sys.argv[1])
+setup_engine_logging(cache_dir=cache_dir, redirect_stdio=True)
+print("logged to engine.log from stdout", flush=True)
+print("logged to engine.log from stderr", file=sys.stderr, flush=True)
+"""
+    cache_dir = tmp_path / "subp_cache"
+    res = subprocess.run([sys.executable, "-c", code, str(cache_dir)], capture_output=True, text=True)
+    assert res.returncode == 0
+
+    log_file = cache_dir / "engine.log"
+    assert log_file.is_file()
+    content = log_file.read_text(encoding="utf-8")
+    assert "logged to engine.log from stdout" in content
+    assert "logged to engine.log from stderr" in content
+
+
+def test_keystroke_not_logged_when_debug_unset(tmp_path, monkeypatch):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    monkeypatch.delenv("GEEZKEY_DEBUG", raising=False)
+    monkeypatch.setattr("geezkey.ibus.engine.DEBUG_LOGGING", False)
+
+    logged_lines: list[str] = []
+    monkeypatch.setattr("geezkey.ibus.engine.log", lambda msg: logged_lines.append(msg))
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+    engine.commit_text = lambda _text: None
+
+    # Keycode 30 is KEY_A, keycode 2 is KEY_1
+    engine.do_process_key_event(0, 30, 0)
+    engine.do_process_key_event(0, 2, 0)
+
+    # Absolutely no per-key logs containing key name or keycode
+    key_lines = [l for l in logged_lines if "KEY_" in l or "keycode=" in l or "[KEY]" in l]
+    assert len(key_lines) == 0
+
+
+def test_keystroke_logged_when_geezkey_debug_set(tmp_path, monkeypatch):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    monkeypatch.setenv("GEEZKEY_DEBUG", "1")
+    monkeypatch.setattr("geezkey.ibus.engine.DEBUG_LOGGING", True)
+
+    logged_lines: list[str] = []
+    monkeypatch.setattr("geezkey.ibus.engine.log", lambda msg: logged_lines.append(msg))
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+    engine.commit_text = lambda _text: None
+
+    engine.do_process_key_event(0, 30, 0)
+
+    key_lines = [l for l in logged_lines if "[KEY]" in l and "keycode=30" in l and "KEY_A" in l]
+    assert len(key_lines) == 1
+
+
+def test_lifecycle_events_logged_by_default(tmp_path, monkeypatch):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    monkeypatch.delenv("GEEZKEY_DEBUG", raising=False)
+    monkeypatch.setattr("geezkey.ibus.engine.DEBUG_LOGGING", False)
+
+    logged_lines: list[str] = []
+    monkeypatch.setattr("geezkey.ibus.engine.log", lambda msg: logged_lines.append(msg))
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+    engine.do_enable()
+    engine.do_focus_in()
+    engine.do_focus_out()
+    engine.do_disable()
+    engine.do_reset()
+    engine.do_set_capabilities(1)
+
+    assert any("[ENGINE ENABLED]" in l for l in logged_lines)
+    assert any("[ENGINE FOCUS IN]" in l for l in logged_lines)
+    assert any("[ENGINE FOCUS OUT]" in l for l in logged_lines)
+    assert any("[ENGINE DISABLED]" in l for l in logged_lines)
+    assert any("[ENGINE RESET]" in l for l in logged_lines)
+    assert any("[ENGINE CAPABILITIES]" in l for l in logged_lines)
+    # Lifecycle events must not include keystrokes
+    assert not any("[KEY]" in l for l in logged_lines)
+
+
+def test_engine_log_file_and_rotated_mode_0600(tmp_path):
+    from geezkey.ibus.engine import setup_engine_logging
+
+    cache_dir = tmp_path / "cache" / "geezkey"
+    ok = setup_engine_logging(cache_dir=cache_dir, redirect_stdio=False)
+    assert ok is True
+
+    # Check directory mode is 0o700
+    assert cache_dir.stat().st_mode & 0o777 == 0o700
+
+    log_file = cache_dir / "engine.log"
+    assert log_file.is_file()
+    assert log_file.stat().st_mode & 0o777 == 0o600
+
+    # Fill log file over 1 MB and rotate
+    log_file.write_bytes(b"A" * (1024 * 1024 + 10))
+    ok_rotate = setup_engine_logging(cache_dir=cache_dir, redirect_stdio=False)
+    assert ok_rotate is True
+
+    rotated_file = cache_dir / "engine.log.1"
+    assert rotated_file.is_file()
+    assert rotated_file.stat().st_mode & 0o777 == 0o600
+    assert log_file.stat().st_mode & 0o777 == 0o600
+
+
+
+

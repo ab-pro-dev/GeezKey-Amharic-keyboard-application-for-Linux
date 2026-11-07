@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+import os
+from pathlib import Path
+from typing import Any, Sequence
 
 GNOME_INPUT_SOURCES_SCHEMA = "org.gnome.desktop.input-sources"
 MRU_SOURCES_KEY = "mru-sources"
@@ -119,3 +121,65 @@ def get_current_mode_label(settings: Any | None = None) -> str:
     """
     mode = read_current_mode(settings=settings)
     return format_mode_label(mode)
+
+
+def get_component_search_dirs(
+    search_dirs: Sequence[Path | str] | None = None,
+) -> list[Path]:
+    """Return IBus component search directories in priority order: user dir then system dirs."""
+    if search_dirs is not None:
+        dirs: list[Path] = []
+        for d in search_dirs:
+            p = Path(d)
+            if p.name == "component" and p.parent.name == "ibus":
+                dirs.append(p)
+            elif (p / "ibus" / "component").is_dir() or not (p / "geezkey.xml").is_file():
+                dirs.append(p / "ibus" / "component")
+            else:
+                dirs.append(p)
+        return dirs
+
+    user_dir = Path.home() / ".local" / "share" / "ibus" / "component"
+    xdg_env = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+    system_dirs = [
+        Path(p.strip()) / "ibus" / "component"
+        for p in xdg_env.split(":")
+        if p.strip()
+    ]
+    return [user_dir] + system_dirs
+
+
+def find_component_xml(
+    search_dirs: Sequence[Path | str] | None = None,
+    filename: str = "geezkey.xml",
+) -> Path | None:
+    """Search for IBus component XML file in user directory then XDG_DATA_DIRS.
+
+    Searches ~/.local/share/ibus/component/ first, then every directory in
+    XDG_DATA_DIRS under ibus/component/<filename>.
+    Returns the first matching Path found, or None. Never raises.
+    """
+    try:
+        for comp_dir in get_component_search_dirs(search_dirs):
+            candidate = comp_dir / filename
+            if candidate.is_file():
+                return candidate
+            sub_candidate = comp_dir / "ibus" / "component" / filename
+            if sub_candidate.is_file():
+                return sub_candidate
+        return None
+    except Exception:
+        return None
+
+
+def format_component_status(
+    found_path: Path | None,
+    search_dirs: Sequence[Path | str] | None = None,
+) -> str:
+    """Format IBus component installation status text."""
+    if found_path is not None:
+        return f"Installed ({found_path})"
+    dirs = get_component_search_dirs(search_dirs)
+    searched_str = ", ".join(str(d) for d in dirs)
+    return f"Not installed (searched: {searched_str})"
+

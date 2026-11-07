@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import signal
 import sys
@@ -21,6 +22,9 @@ from geezkey.core.mapping_engine import MappingEngine
 
 LOG_DIR = Path.home() / ".cache" / "geezkey"
 LOG_FILE = LOG_DIR / "engine.log"
+LOG_DIR_MODE = 0o700
+LOG_FILE_MODE = 0o600
+DEBUG_LOGGING: bool = os.environ.get("GEEZKEY_DEBUG") == "1"
 
 # Mapping of Linux evdev keycodes to GeezKey ALLOWED_KEYS
 KEYCODE_TO_KEY: dict[int, str] = {
@@ -264,9 +268,10 @@ class GeezKeyEngine(IBus.Engine):
             engine, key_name, shift=shift, ctrl=ctrl, alt=alt, meta=meta
         )
 
-        log(
-            f"[KEY] keycode={keycode} name={key_name} shift={shift} ctrl={ctrl} alt={alt} -> {'COMMIT ' + repr(result) if result else 'PASSTHROUGH'}"
-        )
+        if DEBUG_LOGGING:
+            log(
+                f"[KEY] keycode={keycode} name={key_name} shift={shift} ctrl={ctrl} alt={alt} -> {'COMMIT ' + repr(result) if result else 'PASSTHROUGH'}"
+            )
 
         if isinstance(result, str) and result:
             self.commit_text(IBus.Text.new_from_string(result))
@@ -317,6 +322,94 @@ def main() -> None:
         loop.run()
     except KeyboardInterrupt:
         pass
+
+
+MAX_LOG_SIZE = 1024 * 1024  # 1 MB
+
+
+def get_engine_cache_dir() -> Path:
+    """Return the engine cache directory (~/.cache/geezkey)."""
+    return Path.home() / ".cache" / "geezkey"
+
+
+def rotate_log_if_needed(log_file: Path, max_size: int = MAX_LOG_SIZE) -> bool:
+    """Rotate log_file to log_file.1 if larger than max_size.
+
+    Returns True if rotated, False otherwise. Never raises.
+    Ensures rotated file retains 0o600 permissions.
+    """
+    try:
+        if log_file.is_file() and log_file.stat().st_size > max_size:
+            rotated = log_file.with_name(log_file.name + ".1")
+            log_file.replace(rotated)
+            try:
+                rotated.chmod(LOG_FILE_MODE)
+            except OSError:
+                pass
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def setup_engine_logging(
+    cache_dir: Path | None = None,
+    redirect_stdio: bool = True,
+) -> bool:
+    """Configure stdout and stderr logging to engine.log in append mode.
+
+    Creates directory with mode 0o700 if needed, rotates engine.log to engine.log.1
+    if > 1 MB at startup (replacing any older one), and appends stdout/stderr to
+    engine.log with mode 0o600. If directory is not writable, continues without
+    file logging and never crashes. Returns True if file logging succeeded, False otherwise.
+    """
+    try:
+        log_dir = cache_dir if cache_dir is not None else get_engine_cache_dir()
+        if not log_dir.exists():
+            log_dir.mkdir(parents=True, exist_ok=True, mode=LOG_DIR_MODE)
+            try:
+                log_dir.chmod(LOG_DIR_MODE)
+            except OSError:
+                pass
+
+        log_file = log_dir / "engine.log"
+
+        rotate_log_if_needed(log_file)
+
+        raw_fd = os.open(
+            log_file,
+            os.O_CREAT | os.O_WRONLY | os.O_APPEND,
+            LOG_FILE_MODE,
+        )
+        try:
+            os.chmod(log_file, LOG_FILE_MODE)
+        except OSError:
+            pass
+
+        f = open(raw_fd, "a", encoding="utf-8", buffering=1)
+        if redirect_stdio:
+            os.dup2(f.fileno(), sys.stdout.fileno())
+            os.dup2(f.fileno(), sys.stderr.fileno())
+            sys.stdout = f
+            sys.stderr = f
+        return True
+    except Exception as exc:
+        print(
+            f"[ENGINE LAUNCHER] Cache directory logging unavailable, continuing without file log: {exc}",
+            file=sys.stderr,
+        )
+        return False
+
+
+def run() -> None:
+    """Console script entry point for geezkey-engine launcher.
+
+    Ensures ~/.cache/geezkey exists, rotates engine.log if > 1 MB,
+    appends stdout and stderr to engine.log, and starts the IBus engine main loop.
+    Never crashes if cache directory is not writable.
+    """
+    setup_engine_logging()
+    main()
 
 
 if __name__ == "__main__":

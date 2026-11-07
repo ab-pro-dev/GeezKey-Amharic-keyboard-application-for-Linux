@@ -221,3 +221,38 @@ def test_get_python_executable_prefers_custom_or_venv():
     default_exec = get_python_executable()
     assert isinstance(default_exec, str)
     assert len(default_exec) > 0
+
+
+def test_enable_autostart_uses_geezkey_when_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("shutil.which", lambda cmd: "/usr/bin/geezkey" if cmd == "geezkey" else None)
+    target = tmp_path / "geezkey.desktop"
+
+    ok, msg = enable_autostart(target_path=target)
+    assert ok is True
+    content = target.read_text(encoding="utf-8")
+    assert "Exec=/usr/bin/geezkey --minimized\n" in content
+    assert MARKER_LINE in content
+
+
+def test_enable_autostart_quotes_geezkey_path_with_spaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    custom_bin = "/opt/my apps/bin/geezkey"
+    monkeypatch.setattr("shutil.which", lambda cmd: custom_bin if cmd == "geezkey" else None)
+    target = tmp_path / "geezkey.desktop"
+
+    ok, msg = enable_autostart(target_path=target)
+    assert ok is True
+    content = target.read_text(encoding="utf-8")
+    assert f'Exec="{custom_bin}" --minimized\n' in content
+    assert MARKER_LINE in content
+
+
+def test_enable_autostart_falls_back_to_venv_when_geezkey_not_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    target = tmp_path / "geezkey.desktop"
+
+    ok, msg = enable_autostart(target_path=target)
+    assert ok is True
+    content = target.read_text(encoding="utf-8")
+    assert "-m geezkey.main --minimized\n" in content
+    assert MARKER_LINE in content
+

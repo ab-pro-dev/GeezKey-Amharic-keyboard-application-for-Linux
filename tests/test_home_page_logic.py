@@ -4,6 +4,8 @@ from pathlib import Path
 from geezkey.app.home_page import (
     check_ibus_component_installed,
     check_ibus_engine_registered,
+    find_component_xml,
+    format_component_status,
     get_active_layout_key,
     get_home_page_data,
 )
@@ -40,6 +42,64 @@ def test_check_ibus_component_installed(tmp_path: Path):
 
     component_file.write_text("<component></component>", encoding="utf-8")
     assert check_ibus_component_installed(component_file) is True
+
+
+def test_find_component_xml_found_in_user_dir(tmp_path: Path):
+    user_dir = tmp_path / "user_share"
+    sys_dir = tmp_path / "sys_share"
+    user_comp = user_dir / "ibus" / "component"
+    user_comp.mkdir(parents=True)
+    xml_path = user_comp / "geezkey.xml"
+    xml_path.write_text("<xml/>", encoding="utf-8")
+
+    res = find_component_xml(search_dirs=[user_dir, sys_dir])
+    assert res == xml_path
+
+
+def test_find_component_xml_found_in_system_dir(tmp_path: Path):
+    user_dir = tmp_path / "user_share"
+    sys_dir = tmp_path / "sys_share"
+    sys_comp = sys_dir / "ibus" / "component"
+    sys_comp.mkdir(parents=True)
+    xml_path = sys_comp / "geezkey.xml"
+    xml_path.write_text("<xml/>", encoding="utf-8")
+
+    res = find_component_xml(search_dirs=[user_dir, sys_dir])
+    assert res == xml_path
+
+
+def test_find_component_xml_user_dir_wins(tmp_path: Path):
+    user_dir = tmp_path / "user_share"
+    sys_dir = tmp_path / "sys_share"
+
+    user_comp = user_dir / "ibus" / "component"
+    user_comp.mkdir(parents=True)
+    user_xml = user_comp / "geezkey.xml"
+    user_xml.write_text("<user_xml/>", encoding="utf-8")
+
+    sys_comp = sys_dir / "ibus" / "component"
+    sys_comp.mkdir(parents=True)
+    sys_xml = sys_comp / "geezkey.xml"
+    sys_xml.write_text("<sys_xml/>", encoding="utf-8")
+
+    res = find_component_xml(search_dirs=[user_dir, sys_dir])
+    assert res == user_xml
+
+
+def test_find_component_xml_not_found(tmp_path: Path):
+    user_dir = tmp_path / "user_share"
+    sys_dir = tmp_path / "sys_share"
+    res = find_component_xml(search_dirs=[user_dir, sys_dir])
+    assert res is None
+
+
+def test_format_component_status_installed_and_not_installed(tmp_path: Path):
+    sample_xml = tmp_path / "geezkey.xml"
+    assert format_component_status(sample_xml) == f"Installed ({sample_xml})"
+
+    not_inst = format_component_status(None, search_dirs=[tmp_path])
+    assert "Not installed (searched:" in not_inst
+    assert str(tmp_path) in not_inst
 
 
 def test_get_active_layout_key_default(tmp_path: Path):

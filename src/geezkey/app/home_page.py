@@ -29,6 +29,8 @@ from geezkey.core.layout_manager import (
     set_active_layout,
 )
 from geezkey.services.input_source_service import (
+    find_component_xml,
+    format_component_status,
     get_current_mode_label,
     get_input_sources_settings,
 )
@@ -99,13 +101,14 @@ def check_ibus_engine_registered(ibus_list_engine_output: str | None = None) -> 
     return "geezkey" in ibus_list_engine_output.lower()
 
 
-def check_ibus_component_installed(component_path: Path | None = None) -> bool:
-    """Check whether the user IBus component XML file exists."""
-    if component_path is None:
-        component_path = (
-            Path.home() / ".local" / "share" / "ibus" / "component" / "geezkey.xml"
-        )
-    return component_path.is_file()
+def check_ibus_component_installed(
+    component_path: Path | None = None,
+    search_dirs: Sequence[Path | str] | None = None,
+) -> bool:
+    """Check whether the IBus component XML file exists."""
+    if component_path is not None:
+        return component_path.is_file()
+    return find_component_xml(search_dirs) is not None
 
 
 def get_active_layout_key(config_manager: ConfigManager) -> str:
@@ -116,6 +119,7 @@ def get_active_layout_key(config_manager: ConfigManager) -> str:
 def get_home_page_data(
     config_manager: ConfigManager,
     component_path: Path | None = None,
+    component_search_dirs: Sequence[Path | str] | None = None,
     ibus_output: str | None = None,
     input_mode: str = "(not yet implemented)",
 ) -> dict[str, Any]:
@@ -128,7 +132,20 @@ def get_home_page_data(
     layout_data, _ = config_manager.load_layout(active_key)
     active_name = layout_data.get("name", active_key)
     available_layouts = config_manager.list_layouts()
-    component_installed = check_ibus_component_installed(component_path)
+
+    if component_path is not None:
+        found_comp = component_path if component_path.is_file() else None
+        component_installed = bool(found_comp)
+        comp_status_text = (
+            f"Installed ({component_path})"
+            if component_installed
+            else f"Not installed (searched: {component_path})"
+        )
+    else:
+        found_comp = find_component_xml(component_search_dirs)
+        component_installed = bool(found_comp)
+        comp_status_text = format_component_status(found_comp, component_search_dirs)
+
     engine_registered = check_ibus_engine_registered(ibus_output)
 
     return {
@@ -137,6 +154,8 @@ def get_home_page_data(
         "active_layout_name": active_name,
         "available_layouts": available_layouts,
         "component_installed": component_installed,
+        "component_path": found_comp,
+        "component_status_text": comp_status_text,
         "engine_registered": engine_registered,
     }
 
@@ -150,6 +169,7 @@ if HAS_ADW:
             self,
             config_manager: ConfigManager,
             component_path: Path | None = None,
+            component_search_dirs: Sequence[Path | str] | None = None,
             ibus_output: str | None = None,
             settings: Any | None = None,
             on_layout_changed: Callable[[str], None] | None = None,
@@ -159,6 +179,7 @@ if HAS_ADW:
             self.set_title("Home")
             self.config_manager = config_manager
             self.component_path = component_path
+            self.component_search_dirs = component_search_dirs
             self.ibus_output = ibus_output
             self.on_layout_changed = on_layout_changed
             self._settings = (
@@ -191,6 +212,7 @@ if HAS_ADW:
             data = get_home_page_data(
                 self.config_manager,
                 component_path=self.component_path,
+                component_search_dirs=self.component_search_dirs,
                 ibus_output=self.ibus_output,
             )
 
@@ -208,7 +230,7 @@ if HAS_ADW:
             # Active Layout row
             self.active_row = Adw.ActionRow(
                 title="Active Layout",
-                subtitle=f"{data['active_layout_name']} ({data['active_layout_key']})",
+                subtitle=data["active_layout_key"],
             )
             status_group.add(self.active_row)
             self.add(status_group)
@@ -247,14 +269,9 @@ if HAS_ADW:
                 description="System integration and component registration",
             )
 
-            comp_status = (
-                "Installed (~/.local/share/ibus/component/geezkey.xml)"
-                if data["component_installed"]
-                else "Not installed (~/.local/share/ibus/component/geezkey.xml missing)"
-            )
             comp_row = Adw.ActionRow(
                 title="Component XML",
-                subtitle=comp_status,
+                subtitle=data["component_status_text"],
             )
             ibus_group.add(comp_row)
 
@@ -318,11 +335,9 @@ if HAS_ADW:
         def refresh_layouts_list(self) -> None:
             """Refresh the available layouts list and active layout display."""
             active_key = get_active_layout_key(self.config_manager)
-            layout_data, _ = self.config_manager.load_layout(active_key)
-            active_name = layout_data.get("name", active_key)
 
             if hasattr(self, "active_row"):
-                self.active_row.set_subtitle(f"{active_name} ({active_key})")
+                self.active_row.set_subtitle(active_key)
 
             available = self.config_manager.list_layouts()
             self._rebuild_layout_rows(available, active_key)
@@ -637,6 +652,7 @@ else:
             self,
             config_manager: ConfigManager,
             component_path: Path | None = None,
+            component_search_dirs: Sequence[Path | str] | None = None,
             ibus_output: str | None = None,
             settings: Any | None = None,
             on_layout_changed: Callable[[str], None] | None = None,
@@ -650,6 +666,7 @@ else:
 
             self.config_manager = config_manager
             self.component_path = component_path
+            self.component_search_dirs = component_search_dirs
             self.ibus_output = ibus_output
             self.on_layout_changed = on_layout_changed
             self._settings = (
@@ -683,6 +700,7 @@ else:
             data = get_home_page_data(
                 self.config_manager,
                 component_path=self.component_path,
+                component_search_dirs=self.component_search_dirs,
                 ibus_output=self.ibus_output,
             )
 
@@ -700,7 +718,7 @@ else:
             self.append(self.mode_label)
 
             self.active_label = Gtk.Label(
-                label=f"Active Layout: {data['active_layout_name']} ({data['active_layout_key']})",
+                label=f"Active Layout: {data['active_layout_key']}",
                 halign=Gtk.Align.START,
             )
             self.append(self.active_label)
@@ -733,9 +751,8 @@ else:
             self.append(self.layouts_box)
 
             # IBus Status
-            comp_str = "Installed" if data["component_installed"] else "Not installed"
             comp_label = Gtk.Label(
-                label=f"IBus Component XML: {comp_str}",
+                label=f"IBus Component XML: {data['component_status_text']}",
                 halign=Gtk.Align.START,
             )
             self.append(comp_label)
@@ -796,11 +813,9 @@ else:
 
         def refresh_layouts_list(self) -> None:
             active_key = get_active_layout_key(self.config_manager)
-            layout_data, _ = self.config_manager.load_layout(active_key)
-            active_name = layout_data.get("name", active_key)
 
             if hasattr(self, "active_label"):
-                self.active_label.set_text(f"Active Layout: {active_name} ({active_key})")
+                self.active_label.set_text(f"Active Layout: {active_key}")
 
             available = self.config_manager.list_layouts()
             self._rebuild_layout_rows(available, active_key)
