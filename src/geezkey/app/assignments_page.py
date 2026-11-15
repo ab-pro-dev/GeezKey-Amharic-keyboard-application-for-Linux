@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 from pathlib import Path
 from typing import Any, Callable
 
@@ -17,7 +18,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from geezkey.app.layout_page import KEYBOARD_LAYOUT_DEFINITION, build_keyboard_rows
 from geezkey.app.letter_picker_dialog import (
@@ -26,8 +27,13 @@ from geezkey.app.letter_picker_dialog import (
     SingleLetterPickerDialog,
 )
 from geezkey.core.config_manager import ConfigManager
-from geezkey.core.v2_editor import V2LayoutEditSession
+from geezkey.core.v2_editor import (
+    V2LayoutEditSession,
+    decide_reset_status_message,
+)
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS, validate_layout
+
+logger = logging.getLogger(__name__)
 
 
 class LayoutEditSession:
@@ -110,11 +116,11 @@ class AssignmentsPage(Gtk.Box):
         layout_key: str | None = None,
         **kwargs: Any,
     ) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16, **kwargs)
-        self.set_margin_top(16)
-        self.set_margin_bottom(16)
-        self.set_margin_start(16)
-        self.set_margin_end(16)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0, **kwargs)
+        self.set_margin_top(8)
+        self.set_margin_bottom(8)
+        self.set_margin_start(12)
+        self.set_margin_end(12)
 
         self.config_manager = config_manager
         self.config_manager.ensure_initialized()
@@ -213,6 +219,18 @@ class AssignmentsPage(Gtk.Box):
         layout_dict = self.v2_session.to_layout_dict()
         layout_name = layout_dict.get("name", self.layout_key)
 
+        # ScrolledWindow fallback for very small displays
+        self.v2_scrolled = Gtk.ScrolledWindow()
+        self.v2_scrolled.set_vexpand(True)
+        self.v2_scrolled.set_hexpand(True)
+        self.v2_scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+
+        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        content_box.set_margin_top(4)
+        content_box.set_margin_bottom(4)
+        content_box.set_margin_start(4)
+        content_box.set_margin_end(4)
+
         # 1. Action header
         header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
 
@@ -232,9 +250,9 @@ class AssignmentsPage(Gtk.Box):
 
         header_box.append(title_box)
 
-        # Discard button
+        # Discard button (sensitive only when session is dirty)
         self.btn_discard = Gtk.Button(label="Discard Changes")
-        self.btn_discard.set_sensitive(False)
+        self.btn_discard.set_sensitive(self.v2_session.is_dirty)
         self.btn_discard.connect("clicked", lambda _: self.discard_changes())
         header_box.append(self.btn_discard)
 
@@ -243,14 +261,14 @@ class AssignmentsPage(Gtk.Box):
         self.btn_reset_all.connect("clicked", lambda _: self._on_v2_reset_all_clicked())
         header_box.append(self.btn_reset_all)
 
-        # Save button
+        # Save button (sensitive only when session is dirty)
         self.btn_save = Gtk.Button(label="Save")
         self.btn_save.add_css_class("suggested-action")
-        self.btn_save.set_sensitive(False)
+        self.btn_save.set_sensitive(self.v2_session.is_dirty)
         self.btn_save.connect("clicked", lambda _: self._on_v2_save_clicked())
         header_box.append(self.btn_save)
 
-        self.append(header_box)
+        content_box.append(header_box)
 
         # 2. Vowel note banner
         vowel_note = Gtk.Label(
@@ -258,16 +276,16 @@ class AssignmentsPage(Gtk.Box):
             halign=Gtk.Align.START,
         )
         vowel_note.add_css_class("dim-label")
-        self.append(vowel_note)
+        content_box.append(vowel_note)
 
         # 3. Duplicate warning banner
         self.dup_warning_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
         self.dup_warning_banner.add_css_class("warning")
-        self.append(self.dup_warning_banner)
+        content_box.append(self.dup_warning_banner)
 
         # 4. Status / feedback banner
         self.status_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
-        self.append(self.status_banner)
+        content_box.append(self.status_banner)
 
         # 5. Layer switcher (Normal / Shift)
         layer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -299,45 +317,45 @@ class AssignmentsPage(Gtk.Box):
         toggle_box.append(self.btn_layer_normal)
         toggle_box.append(self.btn_layer_shift)
         layer_box.append(toggle_box)
-        self.append(layer_box)
+        content_box.append(layer_box)
 
-        # 6. Scrolled visual keyboard
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_hexpand(True)
-        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-
-        self.kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        # 6. Visual keyboard (compact, pinned directly above edit panel)
+        self.kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.kb_box.set_halign(Gtk.Align.CENTER)
         self.kb_box.set_valign(Gtk.Align.CENTER)
-        self.kb_box.set_margin_top(8)
-        self.kb_box.set_margin_bottom(8)
+        self.kb_box.set_margin_top(2)
+        self.kb_box.set_margin_bottom(2)
 
         self._v2_render_keyboard_keys()
-        scrolled.set_child(self.kb_box)
-        self.append(scrolled)
+        content_box.append(self.kb_box)
 
-        # 7. Edit panel
+        # 7. Edit panel (pinned directly under keyboard in a fixed-height area)
         self.v2_edit_panel = self._build_v2_edit_panel()
-        self.append(self.v2_edit_panel)
+        content_box.append(self.v2_edit_panel)
+
+        self.v2_scrolled.set_child(content_box)
+        self.append(self.v2_scrolled)
 
         self._v2_update_duplicates()
         self._v2_update_button_states()
 
     def _build_v2_edit_panel(self) -> Gtk.Widget:
-        panel_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        panel_box.set_margin_top(8)
+        panel_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel_box.set_margin_top(4)
+        panel_box.set_size_request(-1, 130)
 
         self.v2_placeholder = Gtk.Label(
             label="Click any key on the keyboard above to assign or edit its Ethiopic family or character.",
             halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
+            vexpand=True,
             visible=True,
         )
         self.v2_placeholder.add_css_class("dim-label")
         panel_box.append(self.v2_placeholder)
 
         self.v2_editor_container = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=10, visible=False
+            orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False
         )
 
         self.v2_key_title = Gtk.Label(label="Selected Key", halign=Gtk.Align.START)
@@ -393,7 +411,7 @@ class AssignmentsPage(Gtk.Box):
 
         self._key_button_map.clear()
         for def_row in KEYBOARD_LAYOUT_DEFINITION:
-            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
             row_box.set_halign(Gtk.Align.CENTER)
 
             for evdev_name, label in def_row:
@@ -416,23 +434,24 @@ class AssignmentsPage(Gtk.Box):
         else:
             btn.set_sensitive(False)
 
+        # Compact sizing for v2 view
         if label == "Space":
-            btn.set_size_request(240, 52)
+            btn.set_size_request(180, 38)
         elif label in ("Backspace", "Enter", "Shift"):
-            btn.set_size_request(76, 52)
+            btn.set_size_request(62, 38)
         elif label in ("Tab", "Caps"):
-            btn.set_size_request(64, 52)
+            btn.set_size_request(52, 38)
         elif label in ("Ctrl", "Alt", "Super"):
-            btn.set_size_request(52, 52)
+            btn.set_size_request(44, 38)
         else:
-            btn.set_size_request(46, 52)
+            btn.set_size_request(38, 38)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         content.set_valign(Gtk.Align.CENTER)
         content.set_halign(Gtk.Align.CENTER)
 
         lbl_latin = Gtk.Label()
-        lbl_latin.set_markup(f"<span size='x-small' alpha='65%'>{label}</span>")
+        lbl_latin.set_markup(f"<span size='xx-small' alpha='65%'>{label}</span>")
         content.append(lbl_latin)
 
         lbl_amharic = Gtk.Label()
@@ -445,7 +464,7 @@ class AssignmentsPage(Gtk.Box):
                 char_val = entry
 
         if char_val:
-            lbl_amharic.set_markup(f"<span size='large' weight='bold'>{char_val}</span>")
+            lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
         else:
             lbl_amharic.set_text(" ")
         content.append(lbl_amharic)
@@ -456,9 +475,33 @@ class AssignmentsPage(Gtk.Box):
         btn.set_child(content)
         return btn, lbl_latin, lbl_amharic
 
+    def _v2_highlight_selected_key(self, selected_evdev: str | None) -> None:
+        """Highlight the currently selected key on the visual keyboard."""
+        for evdev_name, (btn, _, _) in self._key_button_map.items():
+            if selected_evdev and evdev_name == selected_evdev:
+                btn.add_css_class("suggested-action")
+            else:
+                btn.remove_css_class("suggested-action")
+
+    def _scroll_edit_panel_into_view(self) -> None:
+        """Ensure the edit panel is scrolled into view on smaller displays."""
+        def _do_scroll() -> bool:
+            if hasattr(self, "v2_scrolled") and self.v2_scrolled:
+                v_adj = self.v2_scrolled.get_vadjustment()
+                if v_adj:
+                    upper = v_adj.get_upper()
+                    page_size = v_adj.get_page_size()
+                    if upper > page_size:
+                        v_adj.set_value(upper - page_size)
+            return False
+
+        GLib.idle_add(_do_scroll)
+
     def _v2_on_key_clicked(self, evdev_name: str, label: str) -> None:
         self._v2_selected_key = evdev_name
+        self._v2_highlight_selected_key(evdev_name)
         self._v2_populate_edit_panel(evdev_name, label)
+        self._scroll_edit_panel_into_view()
 
     def _v2_populate_edit_panel(
         self, evdev_name: str, label: str | None = None
@@ -496,7 +539,7 @@ class AssignmentsPage(Gtk.Box):
 
             for idx, ch in enumerate(entry[:7], start=1):
                 btn = Gtk.Button()
-                btn.set_size_request(48, 48)
+                btn.set_size_request(42, 42)
                 btn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 btn_box.set_valign(Gtk.Align.CENTER)
                 lbl_i = Gtk.Label(label=str(idx))
@@ -547,11 +590,19 @@ class AssignmentsPage(Gtk.Box):
         win = self.get_root() if hasattr(self, "get_root") else None
         parent_win = win if isinstance(win, Gtk.Window) else None
 
-        dialog = FamilyPickerDialog(
-            parent_window=parent_win,
-            on_select=lambda forms: self._v2_on_family_picked(evdev_name, forms),
-        )
-        dialog.present()
+        try:
+            dialog = FamilyPickerDialog(
+                parent_window=parent_win,
+                on_select=lambda forms: self._v2_on_family_picked(evdev_name, forms),
+            )
+            dialog.connect("destroy", lambda _: self._v2_refresh_all())
+            dialog.present()
+        except Exception as exc:
+            logger.exception("Failed to open FamilyPickerDialog: %s", exc)
+            self._show_banner(
+                f"Could not open the letter picker ({type(exc).__name__}).",
+                is_error=True,
+            )
 
     def _on_v2_open_single_letter_picker(
         self, evdev_name: str, form_idx: int, forms: list[str]
@@ -559,13 +610,21 @@ class AssignmentsPage(Gtk.Box):
         win = self.get_root() if hasattr(self, "get_root") else None
         parent_win = win if isinstance(win, Gtk.Window) else None
 
-        dialog = SingleLetterPickerDialog(
-            parent_window=parent_win,
-            form_index=form_idx,
-            current_family_forms=forms,
-            on_select=lambda char: self._v2_on_form_picked(evdev_name, form_idx, char),
-        )
-        dialog.present()
+        try:
+            dialog = SingleLetterPickerDialog(
+                parent_window=parent_win,
+                form_index=form_idx,
+                current_family_forms=forms,
+                on_select=lambda char: self._v2_on_form_picked(evdev_name, form_idx, char),
+            )
+            dialog.connect("destroy", lambda _: self._v2_refresh_all())
+            dialog.present()
+        except Exception as exc:
+            logger.exception("Failed to open SingleLetterPickerDialog: %s", exc)
+            self._show_banner(
+                f"Could not open the letter picker ({type(exc).__name__}).",
+                is_error=True,
+            )
 
     def _on_v2_open_direct_picker(self) -> None:
         if not self._v2_selected_key:
@@ -577,12 +636,20 @@ class AssignmentsPage(Gtk.Box):
         win = self.get_root() if hasattr(self, "get_root") else None
         parent_win = win if isinstance(win, Gtk.Window) else None
 
-        dialog = DirectEntryPickerDialog(
-            parent_window=parent_win,
-            current_char=curr_char,
-            on_select=lambda char: self._v2_on_direct_picked(evdev_name, char),
-        )
-        dialog.present()
+        try:
+            dialog = DirectEntryPickerDialog(
+                parent_window=parent_win,
+                current_char=curr_char,
+                on_select=lambda char: self._v2_on_direct_picked(evdev_name, char),
+            )
+            dialog.connect("destroy", lambda _: self._v2_refresh_all())
+            dialog.present()
+        except Exception as exc:
+            logger.exception("Failed to open DirectEntryPickerDialog: %s", exc)
+            self._show_banner(
+                f"Could not open the letter picker ({type(exc).__name__}).",
+                is_error=True,
+            )
 
     def _v2_on_family_picked(self, evdev_name: str, forms: list[str]) -> None:
         ok, msg = self.v2_session.set_family(self._current_layer, evdev_name, forms)
@@ -616,6 +683,10 @@ class AssignmentsPage(Gtk.Box):
             return
         self.v2_session.reset_key(self._current_layer, self._v2_selected_key)
         self._v2_refresh_all()
+        msg = decide_reset_status_message(
+            "reset_key", self.v2_session.is_dirty, self._v2_selected_key
+        )
+        self._show_banner(msg, is_error=False)
 
     def _on_v2_reset_all_clicked(self) -> None:
         win = self.get_root() if hasattr(self, "get_root") else None
@@ -624,10 +695,8 @@ class AssignmentsPage(Gtk.Box):
         def do_reset() -> None:
             self.v2_session.reset_all()
             self._v2_refresh_all()
-            self._show_banner(
-                "All key assignments reset to default (in-memory). Save to apply.",
-                is_error=False,
-            )
+            msg = decide_reset_status_message("reset_all", self.v2_session.is_dirty)
+            self._show_banner(msg, is_error=False)
 
         if HAS_ADW and hasattr(Adw, "AlertDialog"):
             dialog = Adw.AlertDialog(
@@ -699,7 +768,7 @@ class AssignmentsPage(Gtk.Box):
                 char_val = entry
 
             if char_val:
-                lbl_amharic.set_markup(f"<span size='large' weight='bold'>{char_val}</span>")
+                lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
             else:
                 lbl_amharic.set_text(" ")
 
@@ -707,6 +776,9 @@ class AssignmentsPage(Gtk.Box):
         self._v2_refresh_keyboard_view()
         if self._v2_selected_key:
             self._v2_populate_edit_panel(self._v2_selected_key)
+            self._v2_highlight_selected_key(self._v2_selected_key)
+        else:
+            self._v2_highlight_selected_key(None)
         self._v2_update_button_states()
         self._v2_update_duplicates()
 

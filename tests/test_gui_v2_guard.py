@@ -117,12 +117,19 @@ def test_assignments_page_v2_adw(test_cm):
     assert btn.get_sensitive() is True
 
     # Note that vowel keys are not editable in this version
-    child = page.get_first_child()
     vowel_note_found = False
-    while child is not None:
-        if isinstance(child, Gtk.Label) and "Vowel keys (A, U, I, E, O) are fixed" in child.get_text():
+
+    def check_widget(w):
+        nonlocal vowel_note_found
+        if isinstance(w, Gtk.Label) and "Vowel keys (A, U, I, E, O) are fixed" in w.get_text():
             vowel_note_found = True
-        child = child.get_next_sibling()
+            return
+        ch = w.get_first_child()
+        while ch is not None:
+            check_widget(ch)
+            ch = ch.get_next_sibling()
+
+    check_widget(page)
     assert vowel_note_found is True
 
 

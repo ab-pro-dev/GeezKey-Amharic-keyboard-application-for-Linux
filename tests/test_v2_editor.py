@@ -6,7 +6,11 @@ from pathlib import Path
 import pytest
 
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
-from geezkey.core.v2_editor import V2LayoutEditSession, load_bundled_v2_default
+from geezkey.core.v2_editor import (
+    V2LayoutEditSession,
+    decide_reset_status_message,
+    load_bundled_v2_default,
+)
 
 
 @pytest.fixture
@@ -262,3 +266,47 @@ def test_v2_editor_does_not_import_gtk():
             imported.add(node.module.split(".")[0])
     for imp in ("gi", "Gtk", "Adw", "Gio", "GLib", "IBus"):
         assert imp not in imported
+
+
+def test_decide_reset_status_message_already_at_default():
+    # When is_dirty is False, always return "Already at default."
+    assert decide_reset_status_message("reset_all", is_dirty=False) == "Already at default."
+    assert decide_reset_status_message("reset_key", is_dirty=False, key_name="KEY_B") == "Already at default."
+    assert decide_reset_status_message("unknown", is_dirty=False) == "Already at default."
+
+
+def test_decide_reset_status_message_dirty_save_to_apply():
+    # When is_dirty is True, must instruct to save to apply
+    msg_all = decide_reset_status_message("reset_all", is_dirty=True)
+    assert "Save to apply" in msg_all
+    assert "All key assignments reset" in msg_all
+
+    msg_key = decide_reset_status_message("reset_key", is_dirty=True, key_name="KEY_B")
+    assert "Save to apply" in msg_key
+    assert "KEY_B" in msg_key
+
+    msg_key_noname = decide_reset_status_message("reset_key", is_dirty=True)
+    assert "Save to apply" in msg_key_noname
+
+
+def test_session_reset_already_at_default_dirty_status(session):
+    # Fresh default layout has nothing dirty
+    assert session.is_dirty is False
+    session.reset_all()
+    assert session.is_dirty is False
+    msg = decide_reset_status_message("reset_all", session.is_dirty)
+    assert msg == "Already at default."
+
+    # When key is reset while already matching default, it stays clean
+    session.reset_key("base", "KEY_B")
+    assert session.is_dirty is False
+    msg_key = decide_reset_status_message("reset_key", session.is_dirty, "KEY_B")
+    assert msg_key == "Already at default."
+
+    # When key is modified, resetting it makes is_dirty False if back to original default!
+    session.set_family("base", "KEY_B", ["ሸ", "ሹ", "ሺ", "ሻ", "ሼ", "ሽ", "ሾ"])
+    assert session.is_dirty is True
+    session.reset_key("base", "KEY_B")
+    assert session.is_dirty is False
+    assert decide_reset_status_message("reset_key", session.is_dirty, "KEY_B") == "Already at default."
+

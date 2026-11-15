@@ -66,15 +66,14 @@ class FamilyPickerDialog(Gtk.Window):
         return False
 
     def _build_ui(self) -> None:
-        root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-
         # Header bar
         if HAS_ADW and hasattr(Adw, "HeaderBar"):
             header = Adw.HeaderBar()
+            header.set_show_start_title_buttons(True)
+            header.set_show_end_title_buttons(True)
         else:
             header = Gtk.HeaderBar()
-        header.set_show_title_buttons(True)
-        root_box.append(header)
+        self.set_titlebar(header)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
@@ -107,8 +106,7 @@ class FamilyPickerDialog(Gtk.Window):
         scrolled.set_child(self.list_box)
 
         content.append(scrolled)
-        root_box.append(content)
-        self.set_child(root_box)
+        self.set_child(content)
 
         self._update_list()
 
@@ -188,15 +186,14 @@ class SingleLetterPickerDialog(Gtk.Window):
         return False
 
     def _build_ui(self) -> None:
-        root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-
         # Header bar
         if HAS_ADW and hasattr(Adw, "HeaderBar"):
             header = Adw.HeaderBar()
+            header.set_show_start_title_buttons(True)
+            header.set_show_end_title_buttons(True)
         else:
             header = Gtk.HeaderBar()
-        header.set_show_title_buttons(True)
-        root_box.append(header)
+        self.set_titlebar(header)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
@@ -255,8 +252,7 @@ class SingleLetterPickerDialog(Gtk.Window):
         scrolled.set_child(self.results_box)
         content.append(scrolled)
 
-        root_box.append(content)
-        self.set_child(root_box)
+        self.set_child(content)
 
         self._update_syllables()
 
@@ -350,15 +346,14 @@ class DirectEntryPickerDialog(Gtk.Window):
         return False
 
     def _build_ui(self) -> None:
-        root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-
         # Header bar
         if HAS_ADW and hasattr(Adw, "HeaderBar"):
             header = Adw.HeaderBar()
+            header.set_show_start_title_buttons(True)
+            header.set_show_end_title_buttons(True)
         else:
             header = Gtk.HeaderBar()
-        header.set_show_title_buttons(True)
-        root_box.append(header)
+        self.set_titlebar(header)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
@@ -424,8 +419,7 @@ class DirectEntryPickerDialog(Gtk.Window):
         custom_box.append(btn_apply)
 
         content.append(custom_box)
-        root_box.append(content)
-        self.set_child(root_box)
+        self.set_child(content)
 
     def _on_row_activated(self, _list_box: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
         ch = getattr(row, "_char", None)

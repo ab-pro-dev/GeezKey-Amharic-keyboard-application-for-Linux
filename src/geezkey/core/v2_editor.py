@@ -33,6 +33,28 @@ def load_bundled_v2_default() -> dict[str, Any]:
         raise RuntimeError("Bundled default_layout_v2.json could not be loaded")
 
 
+def decide_reset_status_message(
+    action: str, is_dirty: bool, key_name: str | None = None
+) -> str:
+    """Return appropriate user feedback message after a reset action.
+
+    When nothing differs from the saved layout (is_dirty is False),
+    returns 'Already at default.'.
+    When the layout differs (is_dirty is True), returns a message with 'Save to apply'.
+    """
+    if not is_dirty:
+        return "Already at default."
+
+    if action == "reset_all":
+        return "All key assignments reset to default (in-memory). Save to apply."
+    elif action == "reset_key":
+        if key_name:
+            return f"Key '{key_name}' reset to default (in-memory). Save to apply."
+        return "Key reset to default (in-memory). Save to apply."
+
+    return "Reset applied (in-memory). Save to apply."
+
+
 class V2LayoutEditSession:
     """In-memory layout editing session for schema_version 2 layouts."""
 
