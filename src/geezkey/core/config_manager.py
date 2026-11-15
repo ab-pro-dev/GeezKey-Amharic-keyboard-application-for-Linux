@@ -7,6 +7,7 @@ import shutil
 import tempfile
 from typing import Any
 
+from geezkey.core.layout_v2 import validate_layout_v2
 from geezkey.core.validation import ValidationResult, validate_layout
 
 BUNDLED_DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "default_layout.json"
@@ -118,7 +119,10 @@ class ConfigManager:
                 errors=[f"Error reading layout {name}: {exc}"]
             )
 
-        res = validate_layout(data)
+        if isinstance(data, dict) and data.get("schema_version") == 2:
+            res = validate_layout_v2(data)
+        else:
+            res = validate_layout(data)
         if not res.ok:
             return fallback, res
 
@@ -133,7 +137,10 @@ class ConfigManager:
                 errors=[f"Layout name is invalid or unsafe: {name!r}"]
             )
 
-        res = validate_layout(data)
+        if isinstance(data, dict) and data.get("schema_version") == 2:
+            res = validate_layout_v2(data)
+        else:
+            res = validate_layout(data)
         if not res.ok:
             return res
 

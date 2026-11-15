@@ -304,5 +304,167 @@ def test_engine_log_file_and_rotated_mode_0600(tmp_path):
     assert log_file.stat().st_mode & 0o777 == 0o600
 
 
+def test_get_compose_timeout_ms(tmp_path):
+    import json
+    from geezkey.ibus.engine import get_compose_timeout_ms
+
+    cfg_file = tmp_path / "config.json"
+    # 1. Missing file -> default 2000
+    assert get_compose_timeout_ms(cfg_file) == 2000
+
+    # 2. Config with valid custom timeout
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 1500}}))
+    assert get_compose_timeout_ms(cfg_file) == 1500
+
+    # 3. Clamped minimum (below 200 -> 200)
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 50}}))
+    assert get_compose_timeout_ms(cfg_file) == 200
+
+    # 4. Clamped maximum (above 5000 -> 5000)
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 9000}}))
+    assert get_compose_timeout_ms(cfg_file) == 5000
+
+
+def test_ibus_engine_preedit_and_timeout_commit_flow(tmp_path):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+
+    committed = []
+    preedits = []
+    hides = []
+
+    engine.commit_text = lambda txt: committed.append(txt.get_text())
+    engine.update_preedit_text = lambda txt, pos, vis: preedits.append(txt.get_text())
+    engine.hide_preedit_text = lambda: hides.append(True)
+
+    # Keycode 35 is KEY_H -> preedit should show 6th form 'ህ'
+    res = engine.do_process_key_event(0, 35, 0)
+    assert res is True
+    assert preedits[-1] == "ህ"
+    assert len(committed) == 0
+
+    # Keycode 30 is KEY_A -> preedit should update to 1st form 'ሀ'
+    res = engine.do_process_key_event(0, 30, 0)
+    assert res is True
+    assert preedits[-1] == "ሀ"
+    assert len(committed) == 0
+
+    # Simulate timeout callback firing
+    engine._on_timeout_cb()
+    assert len(committed) == 1
+    assert committed[0] == "ሀ"
+    assert len(hides) > 0
+
+
+def test_ibus_engine_backspace_cancels_preedit(tmp_path):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+
+    committed = []
+    hides = []
+
+    engine.commit_text = lambda txt: committed.append(txt.get_text())
+    engine.update_preedit_text = lambda txt, pos, vis: None
+    engine.hide_preedit_text = lambda: hides.append(True)
+
+    # Keycode 35 is KEY_H -> enters pending
+    engine.do_process_key_event(0, 35, 0)
+    assert engine.compose_engine.has_pending is True
+
+    # Keycode 14 is Backspace while pending -> consumed, preedit hidden, not committed
+    res = engine.do_process_key_event(0, 14, 0)
+    assert res is True
+    assert engine.compose_engine.has_pending is False
+    assert len(hides) == 1
+    assert len(committed) == 0
+
+    # Keycode 14 while idle -> passthrough (consumed is False)
+    res_idle = engine.do_process_key_event(0, 14, 0)
+    assert res_idle is False
+
+
+def test_ibus_engine_escape_commits_preedit_and_passes_through(tmp_path):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+
+    committed = []
+    hides = []
+
+    engine.commit_text = lambda txt: committed.append(txt.get_text())
+    engine.update_preedit_text = lambda txt, pos, vis: None
+    engine.hide_preedit_text = lambda: hides.append(True)
+
+    # Keycode 35 is KEY_H
+    engine.do_process_key_event(0, 35, 0)
+
+    # Keycode 1 is Escape -> commits pending text, passes Escape through
+    res = engine.do_process_key_event(0, 1, 0)
+    assert res is False
+    assert committed == ["ህ"]
+    assert len(hides) == 1
+    assert engine.compose_engine.has_pending is False
+
+
+def test_ibus_engine_focus_out_commits_preedit(tmp_path):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+
+    committed = []
+    engine.commit_text = lambda txt: committed.append(txt.get_text())
+    engine.update_preedit_text = lambda txt, pos, vis: None
+    engine.hide_preedit_text = lambda: None
+
+    engine.do_process_key_event(0, 35, 0)
+    assert engine.compose_engine.has_pending is True
+
+    engine.do_focus_out()
+    assert committed == ["ህ"]
+    assert engine.compose_engine.has_pending is False
+
+
+def test_ibus_engine_disable_and_reset_commit_preedit(tmp_path):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+
+    committed = []
+    engine.commit_text = lambda txt: committed.append(txt.get_text())
+    engine.update_preedit_text = lambda txt, pos, vis: None
+    engine.hide_preedit_text = lambda: None
+
+    # Test disable
+    engine.do_process_key_event(0, 35, 0)
+    engine.do_disable()
+    assert committed == ["ህ"]
+
+    # Test reset
+    committed.clear()
+    engine.do_process_key_event(0, 35, 0)
+    engine.do_reset()
+    assert committed == ["ህ"]
+
+
+def test_ibus_engine_unmapped_key_commits_pending(tmp_path):
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+
+    committed = []
+    engine.commit_text = lambda txt: committed.append(txt.get_text())
+    engine.update_preedit_text = lambda txt, pos, vis: None
+    engine.hide_preedit_text = lambda: None
+
+    engine.do_process_key_event(0, 35, 0)  # KEY_H
+    # Keycode 28 is Enter (not in KEYCODE_TO_KEY)
+    res = engine.do_process_key_event(0, 28, 0)
+    assert res is False  # Passed through to application
+    assert committed == ["ህ"]
+
+
+
 
 
