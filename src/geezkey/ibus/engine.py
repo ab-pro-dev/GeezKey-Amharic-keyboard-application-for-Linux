@@ -18,6 +18,13 @@ from gi.repository import GLib, IBus
 
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.compose_engine import ComposeAction, ComposeEngine, ComposeMode
+from geezkey.core.compose_settings import (
+    DEFAULT_COMPOSE_TIMEOUT_MS,
+    MAX_COMPOSE_TIMEOUT_MS,
+    MIN_COMPOSE_TIMEOUT_MS,
+    clamp_timeout,
+    read_timeout_ms,
+)
 from geezkey.core.layout_manager import layout_signature, needs_reload
 from geezkey.core.layout_v2 import validate_layout_v2
 from geezkey.core.mapping_engine import MappingEngine
@@ -27,10 +34,6 @@ LOG_FILE = LOG_DIR / "engine.log"
 LOG_DIR_MODE = 0o700
 LOG_FILE_MODE = 0o600
 DEBUG_LOGGING: bool = os.environ.get("GEEZKEY_DEBUG") == "1"
-
-DEFAULT_COMPOSE_TIMEOUT_MS = 2000
-MIN_COMPOSE_TIMEOUT_MS = 200
-MAX_COMPOSE_TIMEOUT_MS = 5000
 
 BUNDLED_V2_LAYOUT_PATH = (
     Path(__file__).resolve().parent.parent / "core" / "data" / "default_layout_v2.json"
@@ -95,28 +98,8 @@ def log(msg: str) -> None:
 
 
 def get_compose_timeout_ms(config_file: Path) -> int:
-    """Read compose_timeout_ms from preferences in config.json, clamped to [200, 5000].
-
-    Invalid values (strings, negatives, null, booleans, non-numbers) are ignored,
-    falling back to DEFAULT_COMPOSE_TIMEOUT_MS (2000).
-    """
-    if config_file.is_file():
-        try:
-            with open(config_file, "r", encoding="utf-8") as f:
-                cfg = json.load(f)
-                if isinstance(cfg, dict):
-                    prefs = cfg.get("preferences", {})
-                    if isinstance(prefs, dict) and "compose_timeout_ms" in prefs:
-                        val = prefs["compose_timeout_ms"]
-                        if (
-                            isinstance(val, (int, float))
-                            and not isinstance(val, bool)
-                            and val >= 0
-                        ):
-                            return int(max(MIN_COMPOSE_TIMEOUT_MS, min(MAX_COMPOSE_TIMEOUT_MS, val)))
-        except Exception:
-            pass
-    return DEFAULT_COMPOSE_TIMEOUT_MS
+    """Read compose_timeout_ms from preferences in config.json, clamped to [200, 5000]."""
+    return read_timeout_ms(config_file)
 
 
 def decide_commit(

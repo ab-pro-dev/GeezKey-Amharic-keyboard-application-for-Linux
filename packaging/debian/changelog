@@ -1,3 +1,15 @@
+geezkey (1.1.0~alpha3-1) UNRELEASED; urgency=low
+
+  * Alpha 3 release with v2 layout editor and letter picker.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 15 Nov 2026 20:30:00 +0300
+
+geezkey (1.1.0~alpha2-1) UNRELEASED; urgency=low
+
+  * Alpha 2 release with wait-time preference and typing-mode switch.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 15 Nov 2026 19:30:00 +0300
+
 geezkey (1.1.0~alpha1-1) UNRELEASED; urgency=low
 
   * Alpha 1 release with vowel-combination typing support.

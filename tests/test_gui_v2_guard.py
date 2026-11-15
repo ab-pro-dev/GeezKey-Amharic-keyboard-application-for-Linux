@@ -102,7 +102,7 @@ def test_layout_page_v2_guard_gtk_fallback(test_cm, v2_layout_data, monkeypatch)
     assert banner_text_found is True
 
 
-def test_assignments_page_v2_guard_adw(test_cm):
+def test_assignments_page_v2_adw(test_cm):
     if not HAS_ADW_REAL:
         pytest.skip("Adw not available")
 
@@ -114,40 +114,29 @@ def test_assignments_page_v2_guard_adw(test_cm):
     assert page.btn_discard.get_sensitive() is False
 
     btn, _, _ = page._key_button_map["KEY_B"]
-    assert btn.get_sensitive() is False
+    assert btn.get_sensitive() is True
 
-    # Clicking key does not open edit panel
-    page._on_key_clicked({"evdev_name": "KEY_B", "label": "B"})
-    assert page.editor_container.get_visible() is False
-
-    # Banner verified
+    # Note that vowel keys are not editable in this version
     child = page.get_first_child()
-    banner_found = False
+    vowel_note_found = False
     while child is not None:
-        if isinstance(child, Adw.Banner):
-            assert child.get_title() == "This layout uses vowel mode. The editor for it arrives in a later version."
-            banner_found = True
+        if isinstance(child, Gtk.Label) and "Vowel keys (A, U, I, E, O) are fixed" in child.get_text():
+            vowel_note_found = True
         child = child.get_next_sibling()
-    assert banner_found is True
-
-    # Reload layout
-    page.reload_layout("vowel")
-    assert page.btn_save.get_sensitive() is False
-    assert page.btn_discard.get_sensitive() is False
+    assert vowel_note_found is True
 
 
-def test_assignments_page_v2_guard_gtk_fallback(test_cm, monkeypatch):
+def test_assignments_page_v2_gtk_fallback(test_cm, monkeypatch):
     import geezkey.app.assignments_page as ap_mod
     monkeypatch.setattr(ap_mod, "HAS_ADW", False)
 
     page = ap_mod.AssignmentsPage(test_cm, layout_key="vowel")
-    assert page.btn_save.get_sensitive() is False
-    assert page.btn_discard.get_sensitive() is False
+    assert page.has_unsaved_changes() is False
 
     child = page.get_first_child()
-    banner_text_found = False
+    fallback_found = False
     while child is not None:
-        if isinstance(child, Gtk.Label) and child.get_text() == "This layout uses vowel mode. The editor for it arrives in a later version.":
-            banner_text_found = True
+        if isinstance(child, Gtk.Label) and child.get_text() == "This editor needs libadwaita":
+            fallback_found = True
         child = child.get_next_sibling()
-    assert banner_text_found is True
+    assert fallback_found is True
