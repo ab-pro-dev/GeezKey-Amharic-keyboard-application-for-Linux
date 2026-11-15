@@ -72,9 +72,21 @@ def create_application() -> GeezKeyApplication:
     return GeezKeyApplication()
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, config_dir: Path | None = None) -> int:
     if argv is None:
         argv = sys.argv
+
+    if "--install-vowel-layout" in argv:
+        from pathlib import Path
+        from geezkey.core.config_manager import ConfigManager
+        from geezkey.core.layout_manager import install_bundled_v2_layout
+
+        target_dir = config_dir or (Path.home() / ".config" / "geezkey")
+        cm = ConfigManager(target_dir)
+        ok, msg = install_bundled_v2_layout(cm)
+        print(msg)
+        return 0 if ok else 1
+
     app = create_application()
     return app.run(list(argv))
 

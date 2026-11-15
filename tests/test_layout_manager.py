@@ -11,6 +11,7 @@ from geezkey.core.layout_manager import (
     export_layout,
     get_active_layout,
     import_layout,
+    install_bundled_v2_layout,
     layout_signature,
     needs_reload,
     restore_default_layout,
@@ -394,4 +395,142 @@ def test_needs_reload_helper():
     assert needs_reload(sig_a, sig_c) is True
     assert needs_reload(sig_a, sig_d) is True
     assert needs_reload(sig_a, sig_e) is True
+
+
+def test_install_bundled_v2_layout(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    ok, msg = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+    assert "Installed vowel layout 'vowel'" in msg
+    assert (cm.layouts_dir / "vowel.json").is_file()
+
+    # Second install under same name fails (collision)
+    ok2, msg2 = install_bundled_v2_layout(cm, name="vowel")
+    assert ok2 is False
+    assert "already exists" in msg2
+
+    # Invalid name fails
+    ok3, msg3 = install_bundled_v2_layout(cm, name="../bad_name")
+    assert ok3 is False
+
+
+def test_install_bundled_v2_layout_cli(tmp_path: Path, capsys):
+    from geezkey.main import main
+
+    ret = main(["geezkey", "--install-vowel-layout"], config_dir=tmp_path)
+    captured = capsys.readouterr()
+    assert ret == 0
+    assert "Installed vowel layout 'vowel'" in captured.out
+    assert (tmp_path / "layouts" / "vowel.json").is_file()
+
+    # Second run exits 1 without crash
+    ret2 = main(["geezkey", "--install-vowel-layout"], config_dir=tmp_path)
+    captured2 = capsys.readouterr()
+    assert ret2 == 1
+    assert "already exists" in captured2.out
+
+
+def test_v2_list_layouts(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    ok, _ = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+
+    layouts = cm.list_layouts()
+    assert "default" in layouts
+    assert "vowel" in layouts
+
+
+def test_v2_set_active_layout(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    ok, _ = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+
+    res = set_active_layout(cm, "vowel")
+    assert res.ok is True
+    assert get_active_layout(cm) == "vowel"
+
+
+def test_v2_create_layout(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    ok, _ = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+
+    # Copy v2 layout to vowel_custom
+    res = create_layout(cm, "vowel_custom", copy_from="vowel")
+    assert res.ok is True
+    assert (cm.layouts_dir / "vowel_custom.json").is_file()
+
+    copied_data, val_res = cm.load_layout("vowel_custom")
+    assert val_res.ok is True
+    assert copied_data.get("schema_version") == 2
+    assert copied_data.get("name") == "vowel_custom"
+    assert "vowels" in copied_data
+
+
+def test_v2_export_layout(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    ok, _ = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+
+    export_path = tmp_path / "exports" / "exported_vowel.json"
+    res = export_layout(cm, "vowel", export_path)
+    assert res.ok is True
+    assert export_path.is_file()
+
+    with open(export_path, "r", encoding="utf-8") as f:
+        exported_data = json.load(f)
+    assert exported_data.get("schema_version") == 2
+    # Ensure Amharic characters remain intact
+    assert "በ" in exported_data["layers"]["base"]["KEY_B"]
+    assert exported_data["layers"]["shift"]["KEY_E"] == "እ"
+
+
+def test_v2_import_layout_roundtrip(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    ok, _ = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+
+    export_path = tmp_path / "exports" / "exported_vowel.json"
+    res_exp = export_layout(cm, "vowel", export_path)
+    assert res_exp.ok is True
+
+    # Import exported v2 layout under a new name
+    res_imp = import_layout(cm, export_path, new_name="imported_vowel")
+    assert res_imp.ok is True
+    assert (cm.layouts_dir / "imported_vowel.json").is_file()
+
+    imported_data, val_res = cm.load_layout("imported_vowel")
+    assert val_res.ok is True
+    assert imported_data.get("schema_version") == 2
+    assert imported_data["layers"]["shift"]["KEY_E"] == "እ"
+    assert imported_data["layers"]["base"]["KEY_B"][0] == "በ"
+
+
+def test_v2_restore_default_layout_does_not_touch(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    # Overwrite default.json with a v2 layout
+    ok, _ = install_bundled_v2_layout(cm, name="vowel")
+    assert ok is True
+    vowel_data, _ = cm.load_layout("vowel")
+
+    default_path = cm.layouts_dir / "default.json"
+    default_path.write_text(json.dumps(vowel_data, ensure_ascii=False), encoding="utf-8")
+    orig_stat = default_path.stat()
+
+    # restore_default_layout must refuse and NOT touch default.json
+    res = restore_default_layout(cm)
+    assert res.ok is False
+    assert "Refusing to overwrite vowel-mode layout" in res.message
+
+    with open(default_path, "r", encoding="utf-8") as f:
+        cur_data = json.load(f)
+    assert cur_data.get("schema_version") == 2
+    assert "default.json.bak" not in [p.name for p in cm.layouts_dir.iterdir()]
 

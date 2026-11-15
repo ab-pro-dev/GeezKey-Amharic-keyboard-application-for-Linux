@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 import unicodedata
 
@@ -26,6 +27,8 @@ ALLOWED_TOP_LEVEL_KEYS_V2: frozenset[str] = frozenset({
 })
 
 # Standard default vowel tables
+BUNDLED_V2_PATH: Path = Path(__file__).resolve().parent / "data" / "default_layout_v2.json"
+
 DEFAULT_VOWELS_TABLE: dict[str, int] = {
     "KEY_A": 1,
     "KEY_U": 2,

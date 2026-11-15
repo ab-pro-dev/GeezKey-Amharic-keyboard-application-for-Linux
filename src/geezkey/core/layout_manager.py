@@ -15,6 +15,7 @@ from geezkey.core.config_manager import (
     MAX_LAYOUT_FILE_SIZE,
     ConfigManager,
 )
+from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
 from geezkey.core.validation import validate_layout
 
 
@@ -324,7 +325,10 @@ def import_layout(
         return LayoutResult(ok=False, message=f"Failed to read file: {exc}")
 
     # Validate layout schema and contents
-    val_res = validate_layout(data)
+    if isinstance(data, dict) and data.get("schema_version") == 2:
+        val_res = validate_layout_v2(data)
+    else:
+        val_res = validate_layout(data)
     if not val_res.ok:
         return LayoutResult(
             ok=False,
@@ -353,6 +357,7 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
 
     Copies existing default.json to default.json.bak (replacing any older .bak),
     then writes the bundled default layout atomically.
+    Does not touch a v2 (vowel-mode) layout file.
     Does not change which layout is active in config.json. Never raises.
     """
     default_path = cm.layouts_dir / "default.json"
@@ -360,6 +365,19 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
 
     try:
         cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+
+        # Refuse to overwrite if default.json is a vowel-mode (schema_version 2) layout
+        if default_path.is_file():
+            try:
+                with open(default_path, "r", encoding="utf-8") as f:
+                    existing = json.load(f)
+                    if isinstance(existing, dict) and existing.get("schema_version") == 2:
+                        return LayoutResult(
+                            ok=False,
+                            message="Refusing to overwrite vowel-mode layout 'default' (schema_version 2)",
+                        )
+            except Exception:
+                pass
 
         # 1. Backup existing default.json if present
         if default_path.is_file():
@@ -396,3 +414,47 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
         return LayoutResult(
             ok=False, message=f"Failed to restore default layout: {exc}"
         )
+
+
+def install_bundled_v2_layout(
+    config_manager: ConfigManager, name: str = "vowel"
+) -> tuple[bool, str]:
+    """Install the bundled default_layout_v2.json into the layouts folder under name.
+
+    Refuses to overwrite an existing layout.
+    Returns (ok, message).
+    """
+    clean_name = config_manager._resolve_layout_name(name)
+    if clean_name is None:
+        return False, f"Invalid or unsafe layout name: {name!r}"
+
+    target_file = config_manager.layouts_dir / f"{clean_name}.json"
+    if target_file.exists():
+        return False, f"Layout '{clean_name}' already exists"
+
+    if not BUNDLED_V2_PATH.is_file():
+        return False, f"Bundled vowel layout file not found: {BUNDLED_V2_PATH}"
+
+    try:
+        with open(BUNDLED_V2_PATH, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        data = json.loads(content)
+        val_res = validate_layout_v2(data)
+        if not val_res.ok:
+            return False, f"Bundled vowel layout validation failed: {'; '.join(val_res.errors)}"
+
+        config_manager.layouts_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=config_manager.layouts_dir,
+            delete=False,
+        ) as temp_file:
+            temp_file.write(content)
+            temp_path = Path(temp_file.name)
+
+        os.replace(temp_path, target_file)
+        return True, f"Installed vowel layout '{clean_name}'"
+    except Exception as exc:
+        return False, f"Failed to install layout '{clean_name}': {exc}"

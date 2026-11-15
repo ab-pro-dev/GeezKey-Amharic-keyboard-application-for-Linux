@@ -1,3 +1,9 @@
+geezkey (1.1.0~alpha1-1) UNRELEASED; urgency=low
+
+  * Alpha 1 release with vowel-combination typing support.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 15 Nov 2026 14:00:00 +0300
+
 geezkey (1.0.0~rc1-1) UNRELEASED; urgency=low
 
   * Initial release.

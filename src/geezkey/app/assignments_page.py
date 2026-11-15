@@ -42,6 +42,8 @@ class LayoutEditSession:
             return [f"Key '{key}' is not an allowed evdev key"]
         if layer not in ALLOWED_LAYERS:
             return [f"Layer '{layer}' must be 'base' or 'shift'"]
+        if self._current.get("schema_version") == 2:
+            return ["Editing vowel-mode layout (schema_version 2) is not supported in this version."]
 
         candidate = copy.deepcopy(self._current)
         layers = candidate.setdefault("layers", {})
@@ -187,11 +189,27 @@ class AssignmentsPage(Gtk.Box):
 
         self.append(header_box)
 
-        # 2. Status / Error banner
+        # 2. Vowel mode guard banner
+        is_v2 = (layout_data.get("schema_version") == 2)
+        if is_v2:
+            if HAS_ADW and hasattr(Adw, "Banner"):
+                v2_banner = Adw.Banner(
+                    title="This layout uses vowel mode. The editor for it arrives in a later version."
+                )
+                v2_banner.set_revealed(True)
+                self.append(v2_banner)
+            else:
+                v2_banner = Gtk.Label(
+                    label="This layout uses vowel mode. The editor for it arrives in a later version."
+                )
+                v2_banner.add_css_class("accent")
+                self.append(v2_banner)
+
+        # 3. Status / Error banner
         self.status_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
         self.append(self.status_banner)
 
-        # 3. Scrolled Keyboard area
+        # 4. Scrolled Keyboard area
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_hexpand(True)
@@ -207,7 +225,7 @@ class AssignmentsPage(Gtk.Box):
         scrolled.set_child(self.kb_box)
         self.append(scrolled)
 
-        # 4. Inline Edit Area
+        # 5. Inline Edit Area
         self.edit_panel = self._build_edit_panel()
         self.append(self.edit_panel)
 
@@ -216,8 +234,13 @@ class AssignmentsPage(Gtk.Box):
         panel_box.set_margin_top(8)
 
         # Placeholder label when no key is selected
+        msg = (
+            "This layout uses vowel mode. The editor for it arrives in a later version."
+            if self.session.get_current().get("schema_version") == 2
+            else "Click any key on the keyboard above to assign or edit its Amharic characters."
+        )
         self.placeholder_label = Gtk.Label(
-            label="Click any key on the keyboard above to assign or edit its Amharic characters.",
+            label=msg,
             halign=Gtk.Align.CENTER,
         )
         self.placeholder_label.add_css_class("dim-label")
@@ -326,8 +349,9 @@ class AssignmentsPage(Gtk.Box):
         btn = Gtk.Button()
         btn.set_can_focus(False)
 
-        # Only keys in ALLOWED_KEYS are clickable
-        if evdev_name and evdev_name in ALLOWED_KEYS:
+        # Only keys in ALLOWED_KEYS are clickable, unless layout is v2 (read-only)
+        is_v2 = (self.session.get_current().get("schema_version") == 2)
+        if not is_v2 and evdev_name and evdev_name in ALLOWED_KEYS:
             btn.set_sensitive(True)
             btn.connect("clicked", lambda _, k=key: self._on_key_clicked(k))
         else:
@@ -366,6 +390,8 @@ class AssignmentsPage(Gtk.Box):
         return btn, lbl_latin, lbl_amharic
 
     def _on_key_clicked(self, key_data: dict[str, Any]) -> None:
+        if self.session.get_current().get("schema_version") == 2:
+            return
         self._selected_key_data = key_data
         evdev_name = key_data["evdev_name"]
         if not evdev_name:
@@ -374,6 +400,8 @@ class AssignmentsPage(Gtk.Box):
         self._populate_edit_panel(evdev_name)
 
     def _populate_edit_panel(self, evdev_name: str) -> None:
+        if self.session.get_current().get("schema_version") == 2:
+            return
         curr = self.session.get_current()
         layers = curr.get("layers", {})
         base_val = layers.get("base", {}).get(evdev_name, "")
@@ -438,6 +466,8 @@ class AssignmentsPage(Gtk.Box):
             self.placeholder_label.set_visible(True)
 
     def _on_save_clicked(self) -> None:
+        if self.session.get_current().get("schema_version") == 2:
+            return
         curr_layout = self.session.get_current()
         res = self.config_manager.save_layout(self.layout_key, curr_layout)
         if res.ok:
@@ -453,7 +483,9 @@ class AssignmentsPage(Gtk.Box):
         base_layer = curr.get("layers", {}).get("base", {})
         for evdev_name, (_, _, lbl_amharic) in self._key_button_map.items():
             base_char = base_layer.get(evdev_name)
-            if base_char:
+            if isinstance(base_char, list) and base_char and isinstance(base_char[0], str):
+                base_char = base_char[0]
+            if base_char and isinstance(base_char, str):
                 lbl_amharic.set_markup(
                     f"<span size='large' weight='bold'>{base_char}</span>"
                 )
@@ -461,6 +493,10 @@ class AssignmentsPage(Gtk.Box):
                 lbl_amharic.set_text(" ")
 
     def _update_button_states(self) -> None:
+        if self.session.get_current().get("schema_version") == 2:
+            self.btn_save.set_sensitive(False)
+            self.btn_discard.set_sensitive(False)
+            return
         has_changes = self.session.has_unsaved_changes()
         self.btn_save.set_sensitive(has_changes)
         self.btn_discard.set_sensitive(has_changes)

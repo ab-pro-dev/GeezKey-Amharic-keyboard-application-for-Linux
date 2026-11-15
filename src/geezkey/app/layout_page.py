@@ -120,8 +120,14 @@ def build_keyboard_rows(layout: dict[str, Any] | None) -> list[list[dict[str, An
             if evdev_name is not None and evdev_name in ALLOWED_KEYS:
                 base_char = base_layer.get(evdev_name)
                 shift_char = shift_layer.get(evdev_name)
-                base_char = base_char if isinstance(base_char, str) else None
-                shift_char = shift_char if isinstance(shift_char, str) else None
+                if isinstance(base_char, list) and len(base_char) > 0 and isinstance(base_char[0], str):
+                    base_char = base_char[0]
+                elif not isinstance(base_char, str):
+                    base_char = None
+                if isinstance(shift_char, list) and len(shift_char) > 0 and isinstance(shift_char[0], str):
+                    shift_char = shift_char[0]
+                elif not isinstance(shift_char, str):
+                    shift_char = None
             else:
                 base_char = None
                 shift_char = None
@@ -210,6 +216,24 @@ class LayoutPage(Gtk.Box):
         header_box.append(desc_label)
 
         self.append(header_box)
+
+        is_v2 = (
+            isinstance(self.layout_data, dict)
+            and self.layout_data.get("schema_version") == 2
+        )
+        if is_v2:
+            if HAS_ADW and hasattr(Adw, "Banner"):
+                banner = Adw.Banner(
+                    title="This layout uses vowel mode. The editor for it arrives in a later version."
+                )
+                banner.set_revealed(True)
+                self.append(banner)
+            else:
+                banner = Gtk.Label(
+                    label="This layout uses vowel mode. The editor for it arrives in a later version."
+                )
+                banner.add_css_class("accent")
+                self.append(banner)
 
         # Scrolled container for keyboard
         scrolled = Gtk.ScrolledWindow()

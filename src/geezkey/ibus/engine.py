@@ -95,7 +95,11 @@ def log(msg: str) -> None:
 
 
 def get_compose_timeout_ms(config_file: Path) -> int:
-    """Read compose_timeout_ms from preferences in config.json, clamped to [200, 5000]."""
+    """Read compose_timeout_ms from preferences in config.json, clamped to [200, 5000].
+
+    Invalid values (strings, negatives, null, booleans, non-numbers) are ignored,
+    falling back to DEFAULT_COMPOSE_TIMEOUT_MS (2000).
+    """
     if config_file.is_file():
         try:
             with open(config_file, "r", encoding="utf-8") as f:
@@ -104,7 +108,11 @@ def get_compose_timeout_ms(config_file: Path) -> int:
                     prefs = cfg.get("preferences", {})
                     if isinstance(prefs, dict) and "compose_timeout_ms" in prefs:
                         val = prefs["compose_timeout_ms"]
-                        if isinstance(val, (int, float)):
+                        if (
+                            isinstance(val, (int, float))
+                            and not isinstance(val, bool)
+                            and val >= 0
+                        ):
                             return int(max(MIN_COMPOSE_TIMEOUT_MS, min(MAX_COMPOSE_TIMEOUT_MS, val)))
         except Exception:
             pass

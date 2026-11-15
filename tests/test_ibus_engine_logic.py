@@ -324,6 +324,44 @@ def test_get_compose_timeout_ms(tmp_path):
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 9000}}))
     assert get_compose_timeout_ms(cfg_file) == 5000
 
+    # 5. Invalid values ignored -> default 2000
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": -500}}))
+    assert get_compose_timeout_ms(cfg_file) == 2000
+
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": "fast"}}))
+    assert get_compose_timeout_ms(cfg_file) == 2000
+
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": None}}))
+    assert get_compose_timeout_ms(cfg_file) == 2000
+
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": True}}))
+    assert get_compose_timeout_ms(cfg_file) == 2000
+
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": False}}))
+    assert get_compose_timeout_ms(cfg_file) == 2000
+
+
+def test_compose_timeout_reload_on_focus_in(tmp_path):
+    import json
+    import time
+    from geezkey.ibus.engine import GeezKeyEngine
+
+    cfg_file = tmp_path / "config.json"
+    layouts_dir = tmp_path / "layouts"
+    layouts_dir.mkdir(parents=True, exist_ok=True)
+    cfg_file.write_text(json.dumps({"current_layout": "default", "preferences": {"compose_timeout_ms": 1000}}))
+
+    engine = GeezKeyEngine(config_dir=tmp_path)
+    assert engine._compose_timeout_ms == 1000
+
+    # Update timeout in config.json
+    time.sleep(0.01)
+    cfg_file.write_text(json.dumps({"current_layout": "default", "preferences": {"compose_timeout_ms": 3500}}))
+
+    # Focus in triggers reload
+    engine.do_focus_in()
+    assert engine._compose_timeout_ms == 3500
+
 
 def test_ibus_engine_preedit_and_timeout_commit_flow(tmp_path):
     from geezkey.ibus.engine import GeezKeyEngine
