@@ -19,8 +19,6 @@ except (ValueError, ImportError):
 
 from gi.repository import Gio, Gtk
 
-from geezkey.app.preferences_page import load_preferences, save_preference
-from geezkey.core.compose_settings import typing_mode_state
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.layout_manager import (
     create_layout,
@@ -144,11 +142,10 @@ def get_home_page_data(
     active_key = get_active_layout_key(config_manager)
     layout_data, _ = config_manager.load_layout(active_key)
     active_name = layout_data.get("name", active_key)
-    available_layouts = config_manager.list_layouts()
     layout_infos = get_layout_infos(config_manager)
-    prefs = load_preferences(config_manager)
-    prev_name = prefs.get("previous_layout", "default")
-    t_state = typing_mode_state(layout_infos, active_key, prev_name)
+    available_layouts = [
+        info["name"] for info in layout_infos if info.get("schema_version") == 2
+    ]
 
     if component_path is not None:
         found_comp = component_path if component_path.is_file() else None
@@ -174,10 +171,6 @@ def get_home_page_data(
         "component_path": found_comp,
         "component_status_text": comp_status_text,
         "engine_registered": engine_registered,
-        "typing_mode_label": t_state.mode_label,
-        "typing_mode_button": t_state.button_label,
-        "typing_mode_action": t_state.action,
-        "typing_mode_target": t_state.target_layout,
     }
 
 
@@ -254,18 +247,6 @@ if HAS_ADW:
                 subtitle=data["active_layout_key"],
             )
             status_group.add(self.active_row)
-
-            # Typing mode row
-            self.typing_mode_row = Adw.ActionRow(
-                title="Typing mode",
-                subtitle=data.get("typing_mode_label", "Direct mode (one key, one letter)"),
-            )
-            self.typing_mode_btn = Gtk.Button(
-                label=data.get("typing_mode_button", "Install vowel mode")
-            )
-            self.typing_mode_btn.connect("clicked", lambda _: self._on_typing_mode_clicked())
-            self.typing_mode_row.add_suffix(self.typing_mode_btn)
-            status_group.add(self.typing_mode_row)
 
             self.add(status_group)
 
@@ -372,67 +353,13 @@ if HAS_ADW:
 
             if hasattr(self, "active_row"):
                 self.active_row.set_subtitle(active_key)
-            if hasattr(self, "typing_mode_row"):
-                self._update_typing_mode_row()
 
-            available = self.config_manager.list_layouts()
+            available = [
+                info["name"]
+                for info in get_layout_infos(self.config_manager)
+                if info.get("schema_version") == 2
+            ]
             self._rebuild_layout_rows(available, active_key)
-
-        def _update_typing_mode_row(self) -> None:
-            active_key = get_active_layout_key(self.config_manager)
-            layout_infos = get_layout_infos(self.config_manager)
-            prefs = load_preferences(self.config_manager)
-            prev_name = prefs.get("previous_layout", "default")
-            t_state = typing_mode_state(layout_infos, active_key, prev_name)
-            if hasattr(self, "typing_mode_row"):
-                self.typing_mode_row.set_subtitle(t_state.mode_label)
-            if hasattr(self, "typing_mode_btn"):
-                self.typing_mode_btn.set_label(t_state.button_label)
-
-        def _on_typing_mode_clicked(self) -> None:
-            active_key = get_active_layout_key(self.config_manager)
-            layout_infos = get_layout_infos(self.config_manager)
-            prefs = load_preferences(self.config_manager)
-            prev_name = prefs.get("previous_layout", "default")
-            t_state = typing_mode_state(layout_infos, active_key, prev_name)
-
-            if t_state.action == "install":
-                ok, msg = install_bundled_v2_layout(self.config_manager, name="vowel")
-                if not ok:
-                    self.set_status_message(msg, is_error=True)
-                    return
-                save_preference(self.config_manager, "previous_layout", active_key)
-                res = set_active_layout(self.config_manager, "vowel")
-                if res.ok:
-                    self.set_status_message("Installed vowel layout and set active to 'vowel'.", is_error=False)
-                    self.refresh_layouts_list()
-                    if self.on_layout_changed:
-                        self.on_layout_changed("vowel")
-                else:
-                    self.set_status_message(res.message, is_error=True)
-
-            elif t_state.action == "use":
-                target = t_state.target_layout
-                save_preference(self.config_manager, "previous_layout", active_key)
-                res = set_active_layout(self.config_manager, target)
-                if res.ok:
-                    self.set_status_message(f"Switched to vowel mode ('{target}').", is_error=False)
-                    self.refresh_layouts_list()
-                    if self.on_layout_changed:
-                        self.on_layout_changed(target)
-                else:
-                    self.set_status_message(res.message, is_error=True)
-
-            elif t_state.action == "back":
-                target = t_state.target_layout
-                res = set_active_layout(self.config_manager, target)
-                if res.ok:
-                    self.set_status_message(f"Switched to direct mode ('{target}').", is_error=False)
-                    self.refresh_layouts_list()
-                    if self.on_layout_changed:
-                        self.on_layout_changed(target)
-                else:
-                    self.set_status_message(res.message, is_error=True)
 
         def _on_set_active_clicked(self, name: str) -> None:
             res = set_active_layout(self.config_manager, name)
@@ -815,13 +742,6 @@ else:
             )
             self.append(self.active_label)
 
-            # Typing mode label (plain Gtk fallback)
-            self.typing_mode_label = Gtk.Label(
-                label=f"Typing mode: {data.get('typing_mode_label', 'Direct mode (one key, one letter)')}",
-                halign=Gtk.Align.START,
-            )
-            self.append(self.typing_mode_label)
-
             # Available layouts header & action buttons
             layouts_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             lbl = Gtk.Label(label="Available Layouts", halign=Gtk.Align.START, hexpand=True)
@@ -916,14 +836,11 @@ else:
             if hasattr(self, "active_label"):
                 self.active_label.set_text(f"Active Layout: {active_key}")
 
-            if hasattr(self, "typing_mode_label"):
-                layout_infos = get_layout_infos(self.config_manager)
-                prefs = load_preferences(self.config_manager)
-                prev_name = prefs.get("previous_layout", "default")
-                t_state = typing_mode_state(layout_infos, active_key, prev_name)
-                self.typing_mode_label.set_text(f"Typing mode: {t_state.mode_label}")
-
-            available = self.config_manager.list_layouts()
+            available = [
+                info["name"]
+                for info in get_layout_infos(self.config_manager)
+                if info.get("schema_version") == 2
+            ]
             self._rebuild_layout_rows(available, active_key)
 
         def _on_set_active_clicked(self, name: str) -> None:

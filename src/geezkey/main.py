@@ -55,6 +55,15 @@ class GeezKeyApplication(BaseApp):
             self._start_minimized = True
         return -1
 
+    def do_startup(self) -> None:
+        super().do_startup()
+        from pathlib import Path
+        from geezkey.core.config_manager import ConfigManager
+        from geezkey.core.layout_manager import migrate_to_vowel
+
+        cm = ConfigManager(Path.home() / ".config" / "geezkey")
+        migrate_to_vowel(cm)
+
     def do_activate(self) -> None:
         if self._start_minimized:
             self._start_minimized = False

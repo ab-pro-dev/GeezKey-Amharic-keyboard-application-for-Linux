@@ -34,7 +34,6 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
     "enable_osk": False,
     "launch_on_login": False,
     "compose_timeout_ms": DEFAULT_COMPOSE_TIMEOUT_MS,
-    "previous_layout": "default",
 }
 
 VALID_THEMES = ("system", "light", "dark")
@@ -79,12 +78,6 @@ def load_preferences(config_manager: ConfigManager) -> dict[str, Any]:
                                 DEFAULT_PREFERENCES["compose_timeout_ms"],
                             )
                         ),
-                        "previous_layout": str(
-                            prefs.get(
-                                "previous_layout",
-                                DEFAULT_PREFERENCES["previous_layout"],
-                            )
-                        ),
                     }
     except Exception:
         pass
@@ -103,8 +96,6 @@ def save_preference(config_manager: ConfigManager, key: str, value: Any) -> None
         value = bool(value)
     elif key == "compose_timeout_ms":
         value = clamp_timeout(value)
-    elif key == "previous_layout":
-        value = str(value) if value else "default"
 
     config_manager.ensure_initialized()
     data: dict[str, Any] = {}

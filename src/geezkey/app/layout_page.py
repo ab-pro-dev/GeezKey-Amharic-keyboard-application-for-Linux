@@ -196,6 +196,21 @@ class LayoutPage(Gtk.Box):
             active_key = get_active_layout_key(self.config_manager)
             self.layout_data, _ = self.config_manager.load_layout(active_key)
 
+        self.is_v2 = (
+            isinstance(self.layout_data, dict)
+            and self.layout_data.get("schema_version") == 2
+        )
+        if not self.is_v2:
+            lbl = Gtk.Label(
+                label="This layout uses the old style and is no longer supported. Open Home and choose a vowel layout."
+            )
+            lbl.set_halign(Gtk.Align.CENTER)
+            lbl.set_valign(Gtk.Align.CENTER)
+            lbl.set_vexpand(True)
+            lbl.set_hexpand(True)
+            self.append(lbl)
+            return
+
         layout_name = self.layout_data.get("name", "Active Layout")
         layout_desc = self.layout_data.get(
             "description", "Visual keyboard character mapping preview"
@@ -216,24 +231,6 @@ class LayoutPage(Gtk.Box):
         header_box.append(desc_label)
 
         self.append(header_box)
-
-        is_v2 = (
-            isinstance(self.layout_data, dict)
-            and self.layout_data.get("schema_version") == 2
-        )
-        if is_v2:
-            if HAS_ADW and hasattr(Adw, "Banner"):
-                banner = Adw.Banner(
-                    title="This layout uses vowel mode. The editor for it arrives in a later version."
-                )
-                banner.set_revealed(True)
-                self.append(banner)
-            else:
-                banner = Gtk.Label(
-                    label="This layout uses vowel mode. The editor for it arrives in a later version."
-                )
-                banner.add_css_class("accent")
-                self.append(banner)
 
         # Scrolled container for keyboard
         scrolled = Gtk.ScrolledWindow()

@@ -10,7 +10,7 @@ from typing import Any
 from geezkey.core.layout_v2 import validate_layout_v2
 from geezkey.core.validation import ValidationResult, validate_layout
 
-BUNDLED_DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "default_layout.json"
+BUNDLED_DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "default_layout_v2.json"
 MAX_LAYOUT_FILE_SIZE = 1024 * 1024  # 1 MB
 
 
@@ -29,7 +29,7 @@ class ConfigManager:
                 return json.load(f)
         except Exception:
             return {
-                "schema_version": 1,
+                "schema_version": 2,
                 "name": "Default",
                 "layers": {"base": {}, "shift": {}},
             }

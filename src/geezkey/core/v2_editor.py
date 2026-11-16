@@ -8,6 +8,7 @@ Follows strict security and privacy standards (no text logging or storage).
 from __future__ import annotations
 
 import copy
+from dataclasses import dataclass
 import importlib.resources
 import json
 from pathlib import Path
@@ -15,6 +16,131 @@ from typing import Any, Sequence
 
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS
+
+KEY_LABEL_MAP: dict[str, str] = {
+    "KEY_GRAVE": "`",
+    "KEY_1": "1",
+    "KEY_2": "2",
+    "KEY_3": "3",
+    "KEY_4": "4",
+    "KEY_5": "5",
+    "KEY_6": "6",
+    "KEY_7": "7",
+    "KEY_8": "8",
+    "KEY_9": "9",
+    "KEY_0": "0",
+    "KEY_MINUS": "-",
+    "KEY_EQUAL": "=",
+    "KEY_Q": "Q",
+    "KEY_W": "W",
+    "KEY_E": "E",
+    "KEY_R": "R",
+    "KEY_T": "T",
+    "KEY_Y": "Y",
+    "KEY_U": "U",
+    "KEY_I": "I",
+    "KEY_O": "O",
+    "KEY_P": "P",
+    "KEY_LEFTBRACE": "[",
+    "KEY_RIGHTBRACE": "]",
+    "KEY_BACKSLASH": "\\",
+    "KEY_A": "A",
+    "KEY_S": "S",
+    "KEY_D": "D",
+    "KEY_F": "F",
+    "KEY_G": "G",
+    "KEY_H": "H",
+    "KEY_J": "J",
+    "KEY_K": "K",
+    "KEY_L": "L",
+    "KEY_SEMICOLON": ";",
+    "KEY_APOSTROPHE": "'",
+    "KEY_Z": "Z",
+    "KEY_X": "X",
+    "KEY_C": "C",
+    "KEY_V": "V",
+    "KEY_B": "B",
+    "KEY_N": "N",
+    "KEY_M": "M",
+    "KEY_COMMA": ",",
+    "KEY_DOT": ".",
+    "KEY_SLASH": "/",
+    "KEY_SPACE": "Space",
+}
+
+
+@dataclass(frozen=True)
+class V2PanelState:
+    """State descriptor for the v2 key editor panel."""
+
+    layer: str
+    layer_display: str
+    key: str
+    key_label: str
+    title: str
+    entry_type: str
+    actions: list[str]
+    button_labels: dict[str, str]
+    show_forms: bool
+
+
+def decide_panel_state(
+    layer: str,
+    key: str,
+    entry: Any,
+    label: str | None = None,
+) -> V2PanelState:
+    """Decide panel title, displayed forms, and allowed actions from layer, key, entry.
+
+    Pure function testable without GTK or display.
+    """
+    layer_display = "Shift Layer" if layer == "shift" else "Normal Layer"
+    short_label = label or KEY_LABEL_MAP.get(key, key)
+    title = f"{short_label} ({key}) - {layer_display}"
+
+    if (
+        isinstance(entry, list)
+        and len(entry) >= 7
+        and any(isinstance(x, str) and x for x in entry)
+    ):
+        entry_type = "family"
+        actions = ["replace_family", "clear_key", "reset_key"]
+        button_labels = {
+            "replace_family": "Replace whole family",
+            "clear_key": "Clear key",
+            "reset_key": "Reset key to default",
+        }
+        show_forms = True
+    elif isinstance(entry, str) and len(entry) == 1 and not entry.isspace():
+        entry_type = "direct"
+        actions = ["change", "clear_key", "reset_key"]
+        button_labels = {
+            "change": "Change",
+            "clear_key": "Clear key",
+            "reset_key": "Reset key to default",
+        }
+        show_forms = False
+    else:
+        entry_type = "empty"
+        actions = ["assign_family", "assign_character"]
+        button_labels = {
+            "assign_family": "Assign a family",
+            "assign_character": "Assign a character",
+        }
+        show_forms = False
+
+    return V2PanelState(
+        layer=layer,
+        layer_display=layer_display,
+        key=key,
+        key_label=short_label,
+        title=title,
+        entry_type=entry_type,
+        actions=actions,
+        button_labels=button_labels,
+        show_forms=show_forms,
+    )
+
 
 
 def load_bundled_v2_default() -> dict[str, Any]:

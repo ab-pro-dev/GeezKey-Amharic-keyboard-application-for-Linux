@@ -309,12 +309,12 @@ def test_get_compose_timeout_ms(tmp_path):
     from geezkey.ibus.engine import get_compose_timeout_ms
 
     cfg_file = tmp_path / "config.json"
-    # 1. Missing file -> default 2000
-    assert get_compose_timeout_ms(cfg_file) == 2000
+    # 1. Missing file -> default 1500
+    assert get_compose_timeout_ms(cfg_file) == 1500
 
     # 2. Config with valid custom timeout
-    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 1500}}))
-    assert get_compose_timeout_ms(cfg_file) == 1500
+    cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 2500}}))
+    assert get_compose_timeout_ms(cfg_file) == 2500
 
     # 3. Clamped minimum (below 200 -> 200)
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 50}}))
@@ -324,21 +324,21 @@ def test_get_compose_timeout_ms(tmp_path):
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": 9000}}))
     assert get_compose_timeout_ms(cfg_file) == 5000
 
-    # 5. Invalid values ignored -> default 2000
+    # 5. Invalid values ignored -> default 1500
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": -500}}))
-    assert get_compose_timeout_ms(cfg_file) == 2000
+    assert get_compose_timeout_ms(cfg_file) == 1500
 
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": "fast"}}))
-    assert get_compose_timeout_ms(cfg_file) == 2000
+    assert get_compose_timeout_ms(cfg_file) == 1500
 
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": None}}))
-    assert get_compose_timeout_ms(cfg_file) == 2000
+    assert get_compose_timeout_ms(cfg_file) == 1500
 
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": True}}))
-    assert get_compose_timeout_ms(cfg_file) == 2000
+    assert get_compose_timeout_ms(cfg_file) == 1500
 
     cfg_file.write_text(json.dumps({"preferences": {"compose_timeout_ms": False}}))
-    assert get_compose_timeout_ms(cfg_file) == 2000
+    assert get_compose_timeout_ms(cfg_file) == 1500
 
 
 def test_compose_timeout_reload_on_focus_in(tmp_path):

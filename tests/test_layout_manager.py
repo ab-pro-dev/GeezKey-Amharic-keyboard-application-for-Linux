@@ -13,6 +13,7 @@ from geezkey.core.layout_manager import (
     import_layout,
     install_bundled_v2_layout,
     layout_signature,
+    migrate_to_vowel,
     needs_reload,
     restore_default_layout,
     set_active_layout,
@@ -29,6 +30,30 @@ SAMPLE_VALID_LAYOUT = {
         "shift": {
             "KEY_A": "ሃ",
             "KEY_B": "ሉ",
+        },
+    },
+}
+
+SAMPLE_VALID_V2_LAYOUT = {
+    "schema_version": 2,
+    "name": "Custom Vowel Layout",
+    "description": "Amharic vowel layout",
+    "vowels": {
+        "KEY_A": 3,
+        "KEY_U": 1,
+        "KEY_I": 2,
+        "KEY_E": 4,
+        "KEY_O": 6,
+    },
+    "double_press": {},
+    "standalone_vowels": ["አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"],
+    "layers": {
+        "base": {
+            "KEY_B": ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"],
+            "KEY_1": "1",
+        },
+        "shift": {
+            "KEY_E": "እ",
         },
     },
 }
@@ -146,32 +171,30 @@ def test_export_then_import_roundtrip(tmp_path: Path):
     cm1 = ConfigManager(tmp_path / "cm1")
     cm1.ensure_initialized()
 
-    save_res = cm1.save_layout("amharic_test", SAMPLE_VALID_LAYOUT)
+    save_res = cm1.save_layout("vowel_test", SAMPLE_VALID_V2_LAYOUT)
     assert save_res.ok is True
 
     export_path = tmp_path / "exports" / "exported_layout.json"
-    exp_res = export_layout(cm1, "amharic_test", export_path)
+    exp_res = export_layout(cm1, "vowel_test", export_path)
     assert exp_res.ok is True
     assert export_path.is_file()
 
     # Verify UTF-8 characters are intact and unescaped
     raw_content = export_path.read_text(encoding="utf-8")
-    assert "ሀ" in raw_content
-    assert "\\u1200" not in raw_content
+    assert "በ" in raw_content
+    assert "\\u" not in raw_content
 
     # Import into second config manager
     cm2 = ConfigManager(tmp_path / "cm2")
     cm2.ensure_initialized()
 
-    imp_res = import_layout(cm2, export_path, new_name="imported_amharic")
+    imp_res = import_layout(cm2, export_path, new_name="imported_vowel")
     assert imp_res.ok is True
 
-    imported_data, val = cm2.load_layout("imported_amharic")
+    imported_data, val = cm2.load_layout("imported_vowel")
     assert val.ok is True
-    assert imported_data["layers"]["base"]["KEY_A"] == "ሀ"
-    assert imported_data["layers"]["base"]["KEY_B"] == "ለ"
-    assert imported_data["layers"]["shift"]["KEY_A"] == "ሃ"
-    assert imported_data["layers"]["shift"]["KEY_B"] == "ሉ"
+    assert imported_data["layers"]["base"]["KEY_B"][0] == "በ"
+    assert imported_data["layers"]["shift"]["KEY_E"] == "እ"
 
 
 def test_import_oversized_file_rejected(tmp_path: Path):
@@ -203,9 +226,16 @@ def test_import_failing_validation_rejected(tmp_path: Path):
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
 
-    invalid_layout = tmp_path / "invalid_schema.json"
-    invalid_layout.write_text('{"schema_version": 999}', encoding="utf-8")
+    # Old v1 layout rejected with clear message
+    v1_layout = tmp_path / "v1_layout.json"
+    v1_layout.write_text('{"schema_version": 1, "name": "old"}', encoding="utf-8")
+    res_v1 = import_layout(cm, v1_layout)
+    assert res_v1.ok is False
+    assert "Old-style layouts (schema_version 1) are no longer supported. Please import a vowel layout (schema_version 2)." in res_v1.message
 
+    # Invalid v2 layout schema rejected with validation failed
+    invalid_layout = tmp_path / "invalid_schema.json"
+    invalid_layout.write_text('{"schema_version": 2, "name": "bad"}', encoding="utf-8")
     res = import_layout(cm, invalid_layout)
     assert res.ok is False
     assert "validation failed" in res.message.lower()
@@ -218,7 +248,7 @@ def test_import_name_collision_refused_without_overwrite(tmp_path: Path):
     orig_default = (cm.layouts_dir / "default.json").read_text(encoding="utf-8")
 
     fake_default = tmp_path / "default.json"
-    fake_default.write_text(json.dumps(SAMPLE_VALID_LAYOUT), encoding="utf-8")
+    fake_default.write_text(json.dumps(SAMPLE_VALID_V2_LAYOUT), encoding="utf-8")
 
     # Name collision based on source stem 'default'
     res = import_layout(cm, fake_default)
@@ -242,17 +272,10 @@ def test_import_returns_warnings_for_duplicate_characters(tmp_path: Path):
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
 
-    layout_with_duplicates = {
-        "schema_version": 1,
-        "name": "Duplicate Test",
-        "layers": {
-            "base": {
-                "KEY_A": "ሀ",
-                "KEY_B": "ሀ",  # Duplicate character in same layer
-            },
-            "shift": {},
-        },
-    }
+    import copy
+    layout_with_duplicates = copy.deepcopy(SAMPLE_VALID_V2_LAYOUT)
+    # Add a duplicate direct character to base layer (KEY_2 also maps to "1")
+    layout_with_duplicates["layers"]["base"]["KEY_2"] = "1"
 
     dup_file = tmp_path / "duplicates.json"
     dup_file.write_text(
@@ -511,26 +534,130 @@ def test_v2_import_layout_roundtrip(tmp_path: Path):
     assert imported_data["layers"]["base"]["KEY_B"][0] == "በ"
 
 
-def test_v2_restore_default_layout_does_not_touch(tmp_path: Path):
+def test_v2_restore_default_layout_restores_bundled_v2(tmp_path: Path):
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
 
-    # Overwrite default.json with a v2 layout
-    ok, _ = install_bundled_v2_layout(cm, name="vowel")
-    assert ok is True
-    vowel_data, _ = cm.load_layout("vowel")
-
+    # Overwrite default.json with modified content
     default_path = cm.layouts_dir / "default.json"
-    default_path.write_text(json.dumps(vowel_data, ensure_ascii=False), encoding="utf-8")
-    orig_stat = default_path.stat()
+    with open(default_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    data["name"] = "Modified Default"
+    default_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-    # restore_default_layout must refuse and NOT touch default.json
+    # restore_default_layout restores bundled v2 default and writes .bak
     res = restore_default_layout(cm)
-    assert res.ok is False
-    assert "Refusing to overwrite vowel-mode layout" in res.message
+    assert res.ok is True
+    assert "Default layout restored" in res.message
+    assert (cm.layouts_dir / "default.json.bak").is_file()
 
     with open(default_path, "r", encoding="utf-8") as f:
         cur_data = json.load(f)
     assert cur_data.get("schema_version") == 2
-    assert "default.json.bak" not in [p.name for p in cm.layouts_dir.iterdir()]
+    assert "Default" in cur_data.get("name")
+
+
+def test_create_layout_rejects_v1_source(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    # Write a v1 layout to disk
+    (cm.layouts_dir / "old_v1.json").write_text(
+        json.dumps(SAMPLE_VALID_LAYOUT), encoding="utf-8"
+    )
+
+    res = create_layout(cm, "from_v1", copy_from="old_v1")
+    assert res.ok is False
+    assert "schema_version 1" in res.message or "no longer supported" in res.message
+
+
+def test_migrate_to_vowel_from_v1(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    # Simulate an existing v1 installation
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+    # v1 layout
+    (cm.layouts_dir / "default.json").write_text(
+        json.dumps(SAMPLE_VALID_LAYOUT), encoding="utf-8"
+    )
+    # config with current_layout default and no migrated_to_vowel
+    cfg_data = {"current_layout": "default", "preferences": {"autostart": True}}
+    cm.config_file.write_text(json.dumps(cfg_data), encoding="utf-8")
+
+    migrated, msg = migrate_to_vowel(cm)
+    assert migrated is True
+    assert "Migrated to vowel mode" in msg
+
+    # Backup created
+    bak_path = cm.config_dir / "config.json.pre-vowel.bak"
+    assert bak_path.is_file()
+    assert json.loads(bak_path.read_text(encoding="utf-8")) == cfg_data
+
+    # Vowel layout installed
+    assert (cm.layouts_dir / "vowel.json").is_file()
+
+    # Old layout file default.json untouched
+    assert json.loads((cm.layouts_dir / "default.json").read_text(encoding="utf-8")) == SAMPLE_VALID_LAYOUT
+
+    # Config updated
+    new_cfg = json.loads(cm.config_file.read_text(encoding="utf-8"))
+    assert new_cfg.get("current_layout") == "vowel"
+    assert new_cfg.get("preferences", {}).get("migrated_to_vowel") is True
+
+
+def test_migrate_to_vowel_already_v2(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()  # Initializes with v2 default
+
+    migrated, msg = migrate_to_vowel(cm)
+    assert migrated is False
+    assert "already a vowel layout" in msg.lower()
+    assert not (cm.config_dir / "config.json.pre-vowel.bak").exists()
+
+
+def test_migrate_to_vowel_already_migrated_flag(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    # Set flag
+    cfg = json.loads(cm.config_file.read_text(encoding="utf-8"))
+    cfg.setdefault("preferences", {})["migrated_to_vowel"] = True
+    cm.config_file.write_text(json.dumps(cfg), encoding="utf-8")
+
+    migrated, msg = migrate_to_vowel(cm)
+    assert migrated is False
+    assert "already migrated" in msg.lower()
+
+
+def test_migrate_to_vowel_missing_config(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    # Empty dir, no config.json
+    migrated, msg = migrate_to_vowel(cm)
+    assert (cm.layouts_dir / "default.json").is_file()
+    assert (cm.config_file).is_file()
+    # It initialized default as v2, so active layout is v2
+    cfg = json.loads(cm.config_file.read_text(encoding="utf-8"))
+    assert cfg.get("current_layout") in ("default", "vowel")
+
+
+def test_migrate_to_vowel_preserves_existing_vowel_json(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+    # v1 layout
+    (cm.layouts_dir / "default.json").write_text(
+        json.dumps(SAMPLE_VALID_LAYOUT), encoding="utf-8"
+    )
+    # Pre-existing custom vowel.json
+    custom_vowel = dict(SAMPLE_VALID_V2_LAYOUT)
+    custom_vowel["description"] = "User custom vowel layout"
+    (cm.layouts_dir / "vowel.json").write_text(
+        json.dumps(custom_vowel), encoding="utf-8"
+    )
+    cm.config_file.write_text(json.dumps({"current_layout": "default"}), encoding="utf-8")
+
+    migrated, msg = migrate_to_vowel(cm)
+    assert migrated is True
+    # Verify custom vowel was NOT overwritten
+    loaded = json.loads((cm.layouts_dir / "vowel.json").read_text(encoding="utf-8"))
+    assert loaded["description"] == "User custom vowel layout"
 

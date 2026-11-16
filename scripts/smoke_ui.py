@@ -83,9 +83,53 @@ def main() -> int:
                 win.present()
                 print("[SMOKE] Window and AssignmentsPage presented successfully.")
 
-                print("[SMOKE] Selecting key KEY_X (family)...")
+                print("[SMOKE] Selecting key KEY_X (family on Normal layer)...")
                 page._v2_on_key_clicked("KEY_X", "X")
                 assert page._v2_selected_key == "KEY_X", "Expected KEY_X selected"
+                assert page.v2_key_title.get_text() == "X (KEY_X) - Normal Layer", f"Unexpected title: {page.v2_key_title.get_text()}"
+                assert page.v2_forms_box.get_visible() is True, "Forms box should be visible for KEY_X on Normal"
+                assert page.btn_replace_family.get_visible() is True, "Replace family button should be visible"
+                print(f"[SMOKE] Normal layer family verified: {page.v2_key_title.get_text()}")
+
+                # Test layer toggle to Shift with KEY_X (has ኀ family on Shift)
+                print("[SMOKE] Switching to Shift layer and verifying immediate panel refresh...")
+                page.btn_layer_shift.set_active(True)
+                assert page.v2_key_title.get_text() == "X (KEY_X) - Shift Layer", f"Unexpected shift title: {page.v2_key_title.get_text()}"
+                assert page.v2_forms_box.get_visible() is True, "Forms box should be visible for KEY_X on Shift (ኀ family)"
+                assert page.btn_replace_family.get_label() == "Replace whole family"
+                print(f"[SMOKE] Shift layer family verified: {page.v2_key_title.get_text()}")
+
+                # Test empty key on Shift (KEY_B is unassigned on Shift layer)
+                print("[SMOKE] Selecting unassigned key KEY_B on Shift layer...")
+                page._v2_on_key_clicked("KEY_B", "B")
+                assert page.v2_key_title.get_text() == "B (KEY_B) - Shift Layer", f"Unexpected title: {page.v2_key_title.get_text()}"
+                assert page.v2_forms_box.get_visible() is False, "Empty key on Shift should not show forms box"
+                assert page.btn_replace_family.get_label() == "Assign a family"
+                assert page.btn_replace_family.get_visible() is True
+                assert page.btn_change_direct.get_label() == "Assign a character"
+                assert page.btn_change_direct.get_visible() is True
+                assert page.btn_clear_key.get_visible() is False
+                assert page.btn_reset_key.get_visible() is False
+                print(f"[SMOKE] Shift layer unassigned key verified: {page.v2_key_title.get_text()}")
+
+                # Switch back to Normal layer
+                page.btn_layer_normal.set_active(True)
+                assert page.v2_key_title.get_text() == "B (KEY_B) - Normal Layer"
+
+                # Test direct key selection
+                print("[SMOKE] Selecting key KEY_1 (direct character)...")
+                page._v2_on_key_clicked("KEY_1", "1")
+                assert page.v2_key_title.get_text() == "1 (KEY_1) - Normal Layer", f"Unexpected title: {page.v2_key_title.get_text()}"
+                assert page.v2_forms_box.get_visible() is False, "Direct key should not show forms box"
+                assert page.btn_change_direct.get_label() == "Change"
+                assert page.btn_change_direct.get_visible() is True
+                assert page.btn_replace_family.get_visible() is False
+                assert page.btn_clear_key.get_visible() is True
+                assert page.btn_reset_key.get_visible() is True
+                print(f"[SMOKE] Direct character state verified: {page.v2_key_title.get_text()}")
+
+                # Select KEY_X again for picker dialog testing
+                page._v2_on_key_clicked("KEY_X", "X")
 
                 # 1. FamilyPickerDialog
                 print("[SMOKE] Testing FamilyPickerDialog creation and presentation...")

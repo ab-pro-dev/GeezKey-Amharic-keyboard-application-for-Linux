@@ -7,7 +7,10 @@ import pytest
 
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
 from geezkey.core.v2_editor import (
+    KEY_LABEL_MAP,
     V2LayoutEditSession,
+    V2PanelState,
+    decide_panel_state,
     decide_reset_status_message,
     load_bundled_v2_default,
 )
@@ -309,4 +312,75 @@ def test_session_reset_already_at_default_dirty_status(session):
     session.reset_key("base", "KEY_B")
     assert session.is_dirty is False
     assert decide_reset_status_message("reset_key", session.is_dirty, "KEY_B") == "Already at default."
+
+
+def test_decide_panel_state_family_entry():
+    entry = ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"]
+    state = decide_panel_state("base", "KEY_B", entry)
+    assert state.title == "B (KEY_B) - Normal Layer"
+    assert state.layer_display == "Normal Layer"
+    assert state.entry_type == "family"
+    assert state.actions == ["replace_family", "clear_key", "reset_key"]
+    assert state.button_labels == {
+        "replace_family": "Replace whole family",
+        "clear_key": "Clear key",
+        "reset_key": "Reset key to default",
+    }
+    assert state.show_forms is True
+
+
+def test_decide_panel_state_direct_char():
+    state = decide_panel_state("base", "KEY_1", "1")
+    assert state.title == "1 (KEY_1) - Normal Layer"
+    assert state.layer_display == "Normal Layer"
+    assert state.entry_type == "direct"
+    assert state.actions == ["change", "clear_key", "reset_key"]
+    assert state.button_labels == {
+        "change": "Change",
+        "clear_key": "Clear key",
+        "reset_key": "Reset key to default",
+    }
+    assert state.show_forms is False
+
+
+def test_decide_panel_state_empty_entry_normal():
+    state = decide_panel_state("base", "KEY_Z", None)
+    assert state.title == "Z (KEY_Z) - Normal Layer"
+    assert state.layer_display == "Normal Layer"
+    assert state.entry_type == "empty"
+    assert state.actions == ["assign_family", "assign_character"]
+    assert state.button_labels == {
+        "assign_family": "Assign a family",
+        "assign_character": "Assign a character",
+    }
+    assert state.show_forms is False
+
+
+def test_decide_panel_state_empty_entry_shift():
+    state = decide_panel_state("shift", "KEY_X", None)
+    assert state.title == "X (KEY_X) - Shift Layer"
+    assert state.layer_display == "Shift Layer"
+    assert state.entry_type == "empty"
+    assert state.actions == ["assign_family", "assign_character"]
+    assert state.button_labels == {
+        "assign_family": "Assign a family",
+        "assign_character": "Assign a character",
+    }
+    assert state.show_forms is False
+
+
+def test_decide_panel_state_shift_family():
+    entry = ["ሸ", "ሹ", "ሺ", "ሻ", "ሼ", "ሽ", "ሾ"]
+    state = decide_panel_state("shift", "KEY_S", entry)
+    assert state.title == "S (KEY_S) - Shift Layer"
+    assert state.layer_display == "Shift Layer"
+    assert state.entry_type == "family"
+    assert state.actions == ["replace_family", "clear_key", "reset_key"]
+    assert state.show_forms is True
+
+
+def test_decide_panel_state_explicit_label():
+    state = decide_panel_state("base", "KEY_TAB", None, label="Tab")
+    assert state.title == "Tab (KEY_TAB) - Normal Layer"
+
 

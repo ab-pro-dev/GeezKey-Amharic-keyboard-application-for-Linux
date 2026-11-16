@@ -1,3 +1,10 @@
+geezkey (1.1.0~alpha6-1) UNRELEASED; urgency=low
+
+  * Editor fixes, remove direct mode from app, v2 default, migration,
+    1500ms wait.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 15 Nov 2026 22:30:00 +0300
+
 geezkey (1.1.0~alpha5-1) UNRELEASED; urgency=low
 
   * Fix picker crash, add UI API guards, and headless smoke test.

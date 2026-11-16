@@ -199,6 +199,12 @@ def create_layout(
             message=f"Source layout '{source_clean}' is invalid: {'; '.join(val_res.errors)}",
         )
 
+    if source_data.get("schema_version") != 2:
+        return LayoutResult(
+            ok=False,
+            message="Cannot copy old-style layout (schema_version 1 is no longer supported)",
+        )
+
     new_data = json.loads(json.dumps(source_data))
     new_data["name"] = clean_name
 
@@ -325,10 +331,13 @@ def import_layout(
         return LayoutResult(ok=False, message=f"Failed to read file: {exc}")
 
     # Validate layout schema and contents
-    if isinstance(data, dict) and data.get("schema_version") == 2:
-        val_res = validate_layout_v2(data)
-    else:
-        val_res = validate_layout(data)
+    if not isinstance(data, dict) or data.get("schema_version") != 2:
+        return LayoutResult(
+            ok=False,
+            message="Old-style layouts (schema_version 1) are no longer supported. Please import a vowel layout (schema_version 2).",
+        )
+
+    val_res = validate_layout_v2(data)
     if not val_res.ok:
         return LayoutResult(
             ok=False,
@@ -353,11 +362,10 @@ def import_layout(
 
 
 def restore_default_layout(cm: ConfigManager) -> LayoutResult:
-    """Restore default.json from bundled default_layout.json atomically.
+    """Restore default.json from bundled default_layout_v2.json atomically.
 
     Copies existing default.json to default.json.bak (replacing any older .bak),
     then writes the bundled default layout atomically.
-    Does not touch a v2 (vowel-mode) layout file.
     Does not change which layout is active in config.json. Never raises.
     """
     default_path = cm.layouts_dir / "default.json"
@@ -365,19 +373,6 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
 
     try:
         cm.layouts_dir.mkdir(parents=True, exist_ok=True)
-
-        # Refuse to overwrite if default.json is a vowel-mode (schema_version 2) layout
-        if default_path.is_file():
-            try:
-                with open(default_path, "r", encoding="utf-8") as f:
-                    existing = json.load(f)
-                    if isinstance(existing, dict) and existing.get("schema_version") == 2:
-                        return LayoutResult(
-                            ok=False,
-                            message="Refusing to overwrite vowel-mode layout 'default' (schema_version 2)",
-                        )
-            except Exception:
-                pass
 
         # 1. Backup existing default.json if present
         if default_path.is_file():
@@ -389,7 +384,7 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
                 bundled_content = f.read()
         else:
             fallback_dict = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "name": "Default",
                 "layers": {"base": {}, "shift": {}},
             }
@@ -458,3 +453,103 @@ def install_bundled_v2_layout(
         return True, f"Installed vowel layout '{clean_name}'"
     except Exception as exc:
         return False, f"Failed to install layout '{clean_name}': {exc}"
+
+
+def migrate_to_vowel(cm: ConfigManager) -> tuple[bool, str]:
+    """Perform a one-time migration to vowel mode if active layout is not v2.
+
+    If the active layout is v1, missing or invalid, and preferences.migrated_to_vowel
+    is not true:
+    (1) copy config.json to config.json.pre-vowel.bak if that backup does not exist yet;
+    (2) install the bundled v2 layout as "vowel" if no layout with that name exists (never overwrite);
+    (3) set current_layout to the v2 layout (prefer "vowel");
+    (4) set preferences.migrated_to_vowel = True.
+
+    Runs once only and never touches the user's old layout files.
+    Returns (migrated: bool, message: str).
+    """
+    try:
+        cm.ensure_initialized()
+
+        # Check preferences
+        config_data: dict[str, Any] = {}
+        if cm.config_file.is_file():
+            try:
+                with open(cm.config_file, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        config_data = loaded
+            except Exception:
+                pass
+
+        prefs = config_data.get("preferences")
+        if isinstance(prefs, dict) and prefs.get("migrated_to_vowel") is True:
+            return False, "Already migrated to vowel layout"
+
+        # Check active layout
+        active_name = get_active_layout(cm)
+        clean_name = cm._resolve_layout_name(active_name)
+        active_is_valid_v2 = False
+
+        if clean_name is not None:
+            target_file = cm.layouts_dir / f"{clean_name}.json"
+            if target_file.is_file():
+                try:
+                    with open(target_file, "r", encoding="utf-8") as f:
+                        ldata = json.load(f)
+                    if isinstance(ldata, dict) and ldata.get("schema_version") == 2:
+                        val_res = validate_layout_v2(ldata)
+                        if val_res.ok:
+                            active_is_valid_v2 = True
+                except Exception:
+                    pass
+
+        if active_is_valid_v2:
+            prefs_dict = config_data.setdefault("preferences", {})
+            if isinstance(prefs_dict, dict):
+                prefs_dict["migrated_to_vowel"] = True
+                try:
+                    with tempfile.NamedTemporaryFile(
+                        mode="w", encoding="utf-8", dir=cm.config_dir, delete=False
+                    ) as tf:
+                        tf.write(json.dumps(config_data, ensure_ascii=False, indent=2) + "\n")
+                        tpath = Path(tf.name)
+                    os.replace(tpath, cm.config_file)
+                except Exception:
+                    pass
+            return False, "Active layout is already a vowel layout"
+
+        # 1. Backup config.json if present and backup doesn't exist yet
+        bak_path = cm.config_dir / "config.json.pre-vowel.bak"
+        if cm.config_file.is_file() and not bak_path.exists():
+            shutil.copyfile(cm.config_file, bak_path)
+
+        # 2. Install bundled v2 layout as "vowel" if not present
+        vowel_path = cm.layouts_dir / "vowel.json"
+        if not vowel_path.exists():
+            install_bundled_v2_layout(cm, name="vowel")
+
+        # 3. Determine target v2 layout (prefer "vowel")
+        target_layout = "vowel" if vowel_path.exists() else "default"
+        config_data["current_layout"] = target_layout
+
+        # 4. Set preferences.migrated_to_vowel = True
+        prefs_dict = config_data.setdefault("preferences", {})
+        if not isinstance(prefs_dict, dict):
+            prefs_dict = {}
+            config_data["preferences"] = prefs_dict
+        prefs_dict["migrated_to_vowel"] = True
+
+        # Atomically write config.json
+        cm.config_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=cm.config_dir, delete=False
+        ) as tf:
+            tf.write(json.dumps(config_data, ensure_ascii=False, indent=2) + "\n")
+            tpath = Path(tf.name)
+        os.replace(tpath, cm.config_file)
+
+        return True, f"Migrated to vowel mode ('{target_layout}' layout active)"
+    except Exception as exc:
+        return False, f"Migration failed: {exc}"
+

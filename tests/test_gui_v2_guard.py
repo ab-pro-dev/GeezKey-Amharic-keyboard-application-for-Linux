@@ -58,7 +58,36 @@ def test_layout_edit_session_v2_refuses_editing(v2_layout_data):
     assert session.has_unsaved_changes() is False
 
 
-def test_layout_page_v2_guard_adw(test_cm, v2_layout_data):
+def test_layout_page_v1_guard(test_cm):
+    v1_data = {"schema_version": 1, "name": "Old", "layers": {"base": {}, "shift": {}}}
+    page = LayoutPage(test_cm, layout_data=v1_data)
+    child = page.get_first_child()
+    guard_found = False
+    while child is not None:
+        if isinstance(child, Gtk.Label) and "This layout uses the old style and is no longer supported" in child.get_text():
+            guard_found = True
+        child = child.get_next_sibling()
+    assert guard_found is True
+
+
+def test_assignments_page_v1_guard(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    (cm.layouts_dir / "old.json").write_text(
+        json.dumps({"schema_version": 1, "name": "Old", "layers": {"base": {}, "shift": {}}}),
+        encoding="utf-8",
+    )
+    page = AssignmentsPage(cm, layout_key="old")
+    child = page.get_first_child()
+    guard_found = False
+    while child is not None:
+        if isinstance(child, Gtk.Label) and "This layout uses the old style and is no longer supported" in child.get_text():
+            guard_found = True
+        child = child.get_next_sibling()
+    assert guard_found is True
+
+
+def test_layout_page_v2_renders_adw(test_cm, v2_layout_data):
     if not HAS_ADW_REAL:
         pytest.skip("Adw not available")
 
@@ -66,40 +95,18 @@ def test_layout_page_v2_guard_adw(test_cm, v2_layout_data):
     lp_mod.HAS_ADW = True
 
     page = LayoutPage(test_cm, layout_data=v2_layout_data)
+    # Renders keyboard widget without guard message
     child = page.get_first_child()
-    banner_found = False
+    guard_found = False
     while child is not None:
-        if isinstance(child, Adw.Banner):
-            assert child.get_title() == "This layout uses vowel mode. The editor for it arrives in a later version."
-            assert child.get_revealed() is True
-            banner_found = True
+        if isinstance(child, Gtk.Label) and "This layout uses the old style" in child.get_text():
+            guard_found = True
         child = child.get_next_sibling()
-    assert banner_found is True
+    assert guard_found is False
 
-    # Test reload_layout
+    # Test reload_layout with v2
     page.reload_layout("vowel")
-    child = page.get_first_child()
-    banner_found_after_reload = False
-    while child is not None:
-        if isinstance(child, Adw.Banner):
-            assert child.get_title() == "This layout uses vowel mode. The editor for it arrives in a later version."
-            banner_found_after_reload = True
-        child = child.get_next_sibling()
-    assert banner_found_after_reload is True
-
-
-def test_layout_page_v2_guard_gtk_fallback(test_cm, v2_layout_data, monkeypatch):
-    import geezkey.app.layout_page as lp_mod
-    monkeypatch.setattr(lp_mod, "HAS_ADW", False)
-
-    page = lp_mod.LayoutPage(test_cm, layout_data=v2_layout_data)
-    child = page.get_first_child()
-    banner_text_found = False
-    while child is not None:
-        if isinstance(child, Gtk.Label) and child.get_text() == "This layout uses vowel mode. The editor for it arrives in a later version.":
-            banner_text_found = True
-        child = child.get_next_sibling()
-    assert banner_text_found is True
+    assert page.is_v2 is True
 
 
 def test_assignments_page_v2_adw(test_cm):

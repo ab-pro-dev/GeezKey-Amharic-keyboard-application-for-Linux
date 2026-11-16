@@ -12,14 +12,20 @@ from geezkey.app.home_page import (
 from geezkey.core.config_manager import ConfigManager
 
 SAMPLE_VALID_LAYOUT = {
-    "schema_version": 1,
+    "schema_version": 2,
     "name": "Custom Amharic Layout",
+    "description": "Amharic vowel layout",
+    "vowels": {"KEY_A": 3, "KEY_U": 1, "KEY_I": 2, "KEY_E": 4, "KEY_O": 6},
+    "double_press": {},
+    "standalone_vowels": ["አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"],
     "layers": {
         "base": {
             "KEY_A": "ሀ",
+            "KEY_B": ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"],
         },
         "shift": {
             "KEY_A": "ሃ",
+            "KEY_E": "እ",
         },
     },
 }
