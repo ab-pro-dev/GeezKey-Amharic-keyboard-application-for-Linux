@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from typing import Any, Sequence
 
@@ -18,6 +19,8 @@ except (ValueError, ImportError):
 from gi.repository import Gio, GLib, Gtk
 
 from geezkey.app.window import GeezKeyWindow
+
+logger = logging.getLogger(__name__)
 
 APP_ID = "org.geezkey.GeezKey"
 
@@ -56,13 +59,22 @@ class GeezKeyApplication(BaseApp):
         return -1
 
     def do_startup(self) -> None:
-        super().do_startup()
-        from pathlib import Path
-        from geezkey.core.config_manager import ConfigManager
-        from geezkey.core.layout_manager import migrate_to_vowel
+        if HAS_ADW:
+            Adw.Application.do_startup(self)
+        else:
+            Gtk.Application.do_startup(self)
 
-        cm = ConfigManager(Path.home() / ".config" / "geezkey")
-        migrate_to_vowel(cm)
+        try:
+            from geezkey.core.config_manager import ConfigManager
+            from geezkey.core.layout_manager import migrate_to_vowel
+
+            cm = ConfigManager()
+            migrate_to_vowel(cm)
+        except Exception as exc:
+            logger.warning(
+                "Vowel mode migration failed at startup (%s)",
+                type(exc).__name__,
+            )
 
     def do_activate(self) -> None:
         if self._start_minimized:
@@ -87,10 +99,10 @@ def main(argv: Sequence[str] | None = None, config_dir: Path | None = None) -> i
 
     if "--install-vowel-layout" in argv:
         from pathlib import Path
-        from geezkey.core.config_manager import ConfigManager
+        from geezkey.core.config_manager import ConfigManager, get_user_config_dir
         from geezkey.core.layout_manager import install_bundled_v2_layout
 
-        target_dir = config_dir or (Path.home() / ".config" / "geezkey")
+        target_dir = config_dir or get_user_config_dir()
         cm = ConfigManager(target_dir)
         ok, msg = install_bundled_v2_layout(cm)
         print(msg)

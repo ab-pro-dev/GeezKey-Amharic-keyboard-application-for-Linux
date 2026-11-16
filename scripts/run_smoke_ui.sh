@@ -35,4 +35,6 @@ export PYTHONPATH="${REPO_DIR}/src"
 
 echo "[RUN_SMOKE] Executing scripts/smoke_ui.py..."
 python3 "${REPO_DIR}/scripts/smoke_ui.py"
+echo "[RUN_SMOKE] Executing scripts/smoke_app.py..."
+python3 "${REPO_DIR}/scripts/smoke_app.py"
 echo "[RUN_SMOKE] Completed successfully."

@@ -46,8 +46,7 @@ if HAS_ADW:
             header = Adw.HeaderBar()
 
             stack = Adw.ViewStack()
-            config_dir = Path.home() / ".config" / "geezkey"
-            config_manager = ConfigManager(config_dir)
+            config_manager = ConfigManager()
 
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))
@@ -173,8 +172,7 @@ else:
             header = Gtk.HeaderBar()
 
             stack = Gtk.Stack()
-            config_dir = Path.home() / ".config" / "geezkey"
-            config_manager = ConfigManager(config_dir)
+            config_manager = ConfigManager()
 
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))

@@ -12,9 +12,9 @@ from geezkey.app.about_page import (
 
 
 def test_get_app_version_real_file():
-    """Verify reading version from GeezKey's real pyproject.toml returns 1.1.0a6."""
+    """Verify reading version from GeezKey's real pyproject.toml returns 1.1.0a7."""
     version = get_app_version()
-    assert version == "1.1.0a6"
+    assert version == "1.1.0a7"
 
 
 def test_get_app_version_custom_path(tmp_path: Path):

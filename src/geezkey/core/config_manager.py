@@ -14,11 +14,22 @@ BUNDLED_DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "default_layou
 MAX_LAYOUT_FILE_SIZE = 1024 * 1024  # 1 MB
 
 
+def get_user_config_dir() -> Path:
+    """Return user configuration directory respecting XDG_CONFIG_HOME."""
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg:
+        return Path(xdg) / "geezkey"
+    return Path.home() / ".config" / "geezkey"
+
+
 class ConfigManager:
     """Manages user configuration and layout files."""
 
-    def __init__(self, config_dir: Path) -> None:
-        self.config_dir = Path(config_dir)
+    def __init__(self, config_dir: Path | str | None = None) -> None:
+        if config_dir is None:
+            self.config_dir = get_user_config_dir()
+        else:
+            self.config_dir = Path(config_dir)
         self.layouts_dir = self.config_dir / "layouts"
         self.config_file = self.config_dir / "config.json"
         self._last_known_good: dict[str, Any] | None = None

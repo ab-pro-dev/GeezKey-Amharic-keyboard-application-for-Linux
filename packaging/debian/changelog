@@ -1,3 +1,10 @@
+geezkey (1.1.0~alpha7-1) UNRELEASED; urgency=low
+
+  * Fix do_startup chain-up crash, add static API guard, and real app
+    smoke test.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Mon, 16 Nov 2026 09:30:00 +0300
+
 geezkey (1.1.0~alpha6-1) UNRELEASED; urgency=low
 
   * Editor fixes, remove direct mode from app, v2 default, migration,
