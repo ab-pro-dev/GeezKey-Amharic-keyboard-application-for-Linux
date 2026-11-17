@@ -14,6 +14,9 @@ from geezkey.core.config_manager import (
     BUNDLED_DEFAULT_PATH,
     MAX_LAYOUT_FILE_SIZE,
     ConfigManager,
+    copy_private_file,
+    ensure_private_permissions,
+    write_private_json,
 )
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
 from geezkey.core.validation import validate_layout
@@ -137,19 +140,9 @@ def set_active_layout(cm: ConfigManager, name: str) -> LayoutResult:
 
     config_data["current_layout"] = clean_name
 
-    # Atomically write config.json
+    # Atomically write config.json (mode 0600)
     try:
-        cm.config_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=cm.config_dir,
-            delete=False,
-        ) as temp_file:
-            temp_file.write(json.dumps(config_data, ensure_ascii=False, indent=2) + "\n")
-            temp_path = Path(temp_file.name)
-
-        os.replace(temp_path, cm.config_file)
+        write_private_json(cm.config_file, config_data, dir=cm.config_dir)
         return LayoutResult(
             ok=True,
             message=f"Active layout set to '{clean_name}'",
@@ -265,6 +258,14 @@ def export_layout(
             temp_file.write(json.dumps(layout_data, ensure_ascii=False, indent=2) + "\n")
             temp_path = Path(temp_file.name)
 
+        # Retain standard default permissions (respecting umask) for exports
+        try:
+            cur_umask = os.umask(0)
+            os.umask(cur_umask)
+            os.chmod(temp_path, 0o666 & ~cur_umask)
+        except OSError:
+            pass
+
         os.replace(temp_path, dest)
         return LayoutResult(
             ok=True,
@@ -361,22 +362,45 @@ def import_layout(
     )
 
 
+def copy_private_backup(src: Path, dst: Path) -> None:
+    """Copy src to dst ensuring dst has owner-only mode 0600 from creation, tightening existing.
+
+    Uses os.open with O_CREAT and mode 0o600 followed by fchmod to prevent permission
+    races. If dst already exists with wider permissions, it is tightened to 0o600.
+    Never follows symlinks.
+    """
+    copy_private_file(src, dst)
+
+
 def restore_default_layout(cm: ConfigManager) -> LayoutResult:
     """Restore default.json from bundled default_layout_v2.json atomically.
 
-    Copies existing default.json to default.json.bak (replacing any older .bak),
-    then writes the bundled default layout atomically.
-    Does not change which layout is active in config.json. Never raises.
+    Copies existing default.json to default.json.bak (replacing any older .bak)
+    with owner-only mode 0600 permissions, then writes the bundled default layout
+    atomically. Does not change which layout is active in config.json. Never raises.
     """
     default_path = cm.layouts_dir / "default.json"
     bak_path = cm.layouts_dir / "default.json.bak"
 
     try:
-        cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+        cm.layouts_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            if not cm.layouts_dir.is_symlink() and (cm.layouts_dir.stat().st_mode & 0o777) != 0o700:
+                cm.layouts_dir.chmod(0o700)
+        except OSError:
+            pass
 
-        # 1. Backup existing default.json if present
+        # Tighten existing backup if present
+        if bak_path.exists():
+            try:
+                if not bak_path.is_symlink() and (bak_path.stat().st_mode & 0o777) != 0o600:
+                    os.chmod(bak_path, 0o600)
+            except OSError:
+                pass
+
+        # 1. Backup existing default.json if present (mode 0600)
         if default_path.is_file():
-            shutil.copyfile(default_path, bak_path)
+            copy_private_backup(default_path, bak_path)
 
         # 2. Load bundled default layout
         if BUNDLED_DEFAULT_PATH.is_file():
@@ -390,7 +414,7 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
             }
             bundled_content = json.dumps(fallback_dict, ensure_ascii=False, indent=2) + "\n"
 
-        # 3. Write atomically to default.json
+        # 3. Write atomically to default.json (mode 0600)
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -400,6 +424,10 @@ def restore_default_layout(cm: ConfigManager) -> LayoutResult:
             temp_file.write(bundled_content)
             temp_path = Path(temp_file.name)
 
+        try:
+            os.chmod(temp_path, 0o600)
+        except OSError:
+            pass
         os.replace(temp_path, default_path)
         return LayoutResult(
             ok=True,
@@ -439,7 +467,13 @@ def install_bundled_v2_layout(
         if not val_res.ok:
             return False, f"Bundled vowel layout validation failed: {'; '.join(val_res.errors)}"
 
-        config_manager.layouts_dir.mkdir(parents=True, exist_ok=True)
+        config_manager.layouts_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            if not config_manager.layouts_dir.is_symlink() and (config_manager.layouts_dir.stat().st_mode & 0o777) != 0o700:
+                config_manager.layouts_dir.chmod(0o700)
+        except OSError:
+            pass
+
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -449,6 +483,10 @@ def install_bundled_v2_layout(
             temp_file.write(content)
             temp_path = Path(temp_file.name)
 
+        try:
+            os.chmod(temp_path, 0o600)
+        except OSError:
+            pass
         os.replace(temp_path, target_file)
         return True, f"Installed vowel layout '{clean_name}'"
     except Exception as exc:
@@ -470,6 +508,15 @@ def migrate_to_vowel(cm: ConfigManager) -> tuple[bool, str]:
     """
     try:
         cm.ensure_initialized()
+
+        # Tighten existing pre-vowel backup if present with wider permissions
+        bak_path = cm.config_dir / "config.json.pre-vowel.bak"
+        if bak_path.exists():
+            try:
+                if (bak_path.stat().st_mode & 0o777) != 0o600:
+                    os.chmod(bak_path, 0o600)
+            except OSError:
+                pass
 
         # Check preferences
         config_data: dict[str, Any] = {}
@@ -509,20 +556,21 @@ def migrate_to_vowel(cm: ConfigManager) -> tuple[bool, str]:
             if isinstance(prefs_dict, dict):
                 prefs_dict["migrated_to_vowel"] = True
                 try:
-                    with tempfile.NamedTemporaryFile(
-                        mode="w", encoding="utf-8", dir=cm.config_dir, delete=False
-                    ) as tf:
-                        tf.write(json.dumps(config_data, ensure_ascii=False, indent=2) + "\n")
-                        tpath = Path(tf.name)
-                    os.replace(tpath, cm.config_file)
+                    write_private_json(cm.config_file, config_data, dir=cm.config_dir)
                 except Exception:
                     pass
             return False, "Active layout is already a vowel layout"
 
-        # 1. Backup config.json if present and backup doesn't exist yet
+        # 1. Backup config.json if present and backup doesn't exist yet (mode 0600)
         bak_path = cm.config_dir / "config.json.pre-vowel.bak"
-        if cm.config_file.is_file() and not bak_path.exists():
-            shutil.copyfile(cm.config_file, bak_path)
+        if bak_path.exists():
+            try:
+                if (bak_path.stat().st_mode & 0o777) != 0o600:
+                    os.chmod(bak_path, 0o600)
+            except OSError:
+                pass
+        elif cm.config_file.is_file():
+            copy_private_backup(cm.config_file, bak_path)
 
         # 2. Install bundled v2 layout as "vowel" if not present
         vowel_path = cm.layouts_dir / "vowel.json"
@@ -540,16 +588,61 @@ def migrate_to_vowel(cm: ConfigManager) -> tuple[bool, str]:
             config_data["preferences"] = prefs_dict
         prefs_dict["migrated_to_vowel"] = True
 
-        # Atomically write config.json
-        cm.config_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=cm.config_dir, delete=False
-        ) as tf:
-            tf.write(json.dumps(config_data, ensure_ascii=False, indent=2) + "\n")
-            tpath = Path(tf.name)
-        os.replace(tpath, cm.config_file)
+        # Atomically write config.json (mode 0600)
+        write_private_json(cm.config_file, config_data, dir=cm.config_dir)
 
         return True, f"Migrated to vowel mode ('{target_layout}' layout active)"
     except Exception as exc:
         return False, f"Migration failed: {exc}"
+
+
+OBSOLETE_PREFERENCE_KEYS: frozenset[str] = frozenset({
+    "previous_layout",
+})
+
+
+def tidy_preferences(
+    cm: ConfigManager,
+    obsolete_keys: set[str] | frozenset[str] | None = None,
+) -> bool:
+    """Remove known obsolete preference keys from config.json atomically.
+
+    Returns True if any obsolete key was removed and config.json was rewritten;
+    False if nothing was removed or if config is missing/invalid. Never raises.
+    """
+    if obsolete_keys is None:
+        target_keys = OBSOLETE_PREFERENCE_KEYS
+    else:
+        target_keys = frozenset(obsolete_keys)
+
+    try:
+        if not cm.config_file.is_file():
+            return False
+
+        try:
+            with open(cm.config_file, "r", encoding="utf-8") as f:
+                config_data = json.load(f)
+        except Exception:
+            return False
+
+        if not isinstance(config_data, dict):
+            return False
+
+        prefs = config_data.get("preferences")
+        if not isinstance(prefs, dict):
+            return False
+
+        removed_any = False
+        for key in target_keys:
+            if key in prefs:
+                del prefs[key]
+                removed_any = True
+
+        if not removed_any:
+            return False
+
+        write_private_json(cm.config_file, config_data, dir=cm.config_dir)
+        return True
+    except Exception:
+        return False
 

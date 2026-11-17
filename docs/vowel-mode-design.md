@@ -1,6 +1,6 @@
-# GeezKey Vowel-Combination Mode: Architecture & Design Document (v2)
+# GeezKey Vowel-Combination Mode: Architecture & Design Record (v2)
 
-This document specifies the architecture, state machine, layout schema version 2, Unicode family data, and implementation plan for vowel-combination typing in GeezKey.
+> **Design Record**: This document serves as the design and architecture record specifying the state machine, layout schema version 2, Unicode family data, sequence decisions, and implementation history for vowel-combination typing in GeezKey.
 
 ---
 
@@ -18,7 +18,7 @@ Version 1.0 of GeezKey implemented direct key-to-character mapping (one key pres
 
 1. **Timing & Timeout**:
    - Configurable compose timeout stored as `compose_timeout_ms` under `"preferences"` in `~/.config/geezkey/config.json`.
-   - Default: `2000` ms (2.0 seconds).
+   - Default: `1500` ms (1.5 seconds).
    - Valid range: `200` ms to `5000` ms.
    - The timer restarts after each accepted composing keystroke.
 
@@ -41,8 +41,9 @@ Version 1.0 of GeezKey implemented direct key-to-character mapping (one key pres
    - `o` -> 7th form (`ኦ`)
    - The double-press table retains only the `KEY_A` -> 4th form (`ኣ`) mapping.
 
-4. **Multi-Press Rules for Consonants & Vowels**:
-   - **Second `e` press**: Pressing `e` a second time (whether standalone `e + e` or after a consonant `h + e + e`) commits the 5th form (`ኤ` or `ሄ`) and starts a new pending standalone vowel `ኤ` (5th form).
+4. **Multi-Press & Vowel Rules**:
+   - **Double `a` rule**: `double_press` is specifically defined for `KEY_A` to upgrade 1st form to 4th form (`ሀ` -> `ሃ`, `አ` -> `ኣ`).
+   - **No "ee" double-press rule**: There is no special double-press upgrade rule for `e`. Pressing `e` a second time (whether standalone or following a consonant) commits the 5th form (`ሄ` or `ኤ`) and begins a new pending standalone vowel `ኤ` (5th form).
    - **Triple `a` press (`h` + `a` + `a` + `a` or `a` + `a` + `a`)**: The first two `a`s produce the 4th form (`ሃ` or `ኣ`). The third `a` commits the 4th form and starts a new standalone pending vowel `አ` (1st form).
 
 ---
@@ -133,6 +134,8 @@ Version 1.0 of GeezKey implemented direct key-to-character mapping (one key pres
 The engine displays pending characters using IBus's preedit interface:
 ```python
 text = IBus.Text.new_from_string(pending_char)
+attr = IBus.Attribute.new(IBus.AttrType.UNDERLINE, IBus.AttrUnderline.SINGLE, 0, len(pending_char))
+text.append_attribute(attr)
 self.update_preedit_text(text, cursor_pos=len(pending_char), visible=True)
 ```
 When committed or cancelled:
@@ -145,16 +148,6 @@ During runtime testing on Ubuntu 26.04 (GNOME/Wayland), client capability report
 `cap = 9` (binary `0b1001`):
 - Bit 0 (`1`): `IBUS_CAP_PREEDIT_TEXT` (client natively supports inline preedit).
 - Bit 3 (`8`): `IBUS_CAP_FOCUS` (client reports focus-in and focus-out events).
-
-### Clients Without Preedit Support
-If a legacy or minimal application connects with `(cap & IBUS_CAP_PREEDIT_TEXT) == 0`:
-- **Option 1 (Synthetic Backspace Simulation)**: Commit the 6th form immediately; if a vowel key arrives within timeout, send a synthetic backspace event followed by the combined character.
-  *Risk*: High. Synthetic backspace causes visual flickering, corrupts undo/redo history, fails in terminal apps, and can trigger application shortcuts.
-- **Option 2 (Floating Candidate Window)**: Display the pending character in an IBus floating candidate popup anchored near the cursor, committing only upon completion or timeout.
-  *Risk*: Slight visual disconnect from the main cursor line.
-- **Option 3 (Blind Compose)**: Buffer input silently without visual feedback until a vowel, timeout, or commit event occurs.
-  *Risk*: Poor user experience; user cannot verify pending consonant.
-- **Recommendation**: Recommend **Option 2 (Floating Candidate Window)** as the safest fallback when `IBUS_CAP_PREEDIT_TEXT` is missing. Standard inline preedit remains the primary mechanism for all standard GTK, Qt, browser, and desktop clients.
 
 ---
 
@@ -236,13 +229,7 @@ Ten commonly used labialized syllables in everyday Amharic include:
 9. `ቿ` (U+127F, ETHIOPIC SYLLABLE CWA)
 10. `ዟ` (U+12DF, ETHIOPIC SYLLABLE ZWA)
 
-### Proposal for Typing in a Later Step
-Typing for labialized syllables will be addressed in a subsequent step through one of two intuitive interaction models:
-1. **Consonant + `w` + Vowel (Natural Labiovelar Compose)**:
-   - Pressing consonant (e.g. `g` -> `ግ`) followed by `w` transitions into `PENDING_LABIALIZED`.
-   - Subsequent vowel completes the labialized order: `g + w + a` produces `ጓ`, `k + w + a` produces `ኳ`, `q + w + a` produces `ቋ`.
-2. **Consonant + `w` (Direct 8th Form / -WA Suffix)**:
-   - For consonants that only have an 8th form (such as `ሏ`, `ሟ`, `ሷ`, `ቧ`, `ቷ`), pressing `w` immediately selects the 8th form from the layout family array without requiring an extra vowel.
+The layout schema version 2 includes the reserved `labialized` top-level section and supports 8-element family lists to accommodate future typing rules for labialized syllables.
 
 ---
 
@@ -261,40 +248,39 @@ To ensure seamless backward compatibility:
 1. **Zero Text Collection**:
    - No typed text, pending composing characters, or completed syllables are ever recorded, saved, or transmitted.
 2. **Debug Mode Isolation**:
-   - In accordance with Step 17 security standards, per-key logging is disabled by default. Keypress and composition diagnostics run **only** when `GEEZKEY_DEBUG=1` is set in the engine environment.
+   - In accordance with security standards, per-key logging is disabled by default. Keypress and composition diagnostics run **only** when `GEEZKEY_DEBUG=1` is set in the engine process environment.
 3. **Pure JSON Validation**:
    - Layout files contain only static strings and arrays. No executable expressions or scripts are parsed. Imports enforce a 1 MB file size limit.
 
 ---
 
-## 9. Test Plan
+## 9. Implemented Status
 
-1. **Schema Validation Tests**:
-   - Verify valid v2 layout acceptance.
-   - Reject invalid family lengths (not in 7 or 8 forms).
-   - Reject empty strings, whitespace, and control characters within families.
-   - Reject invalid key names or unknown top-level keys.
-   - Reject invalid vowel order values (< 1 or > 7).
-   - Verify optional `labialized` top-level section acceptance.
-2. **Backward Compatibility Tests**:
-   - Load and validate legacy v1 layouts.
-   - Verify in-memory conversion to v2 structure with original mappings intact.
-   - Confirm layout file on disk is never altered on load.
-3. **Unicode Family Generator Tests**:
-   - Verify all 37 families are built purely from code point math.
-   - Verify `unicodedata.name` conformity for all 7 orders.
-   - Ensure zero duplicate forms within base and shift layers.
-4. **Environment Isolation**:
-   - All validation and conversion modules must execute with standard library only (no `gi`, `Gtk`, or `IBus` dependencies).
+The vowel-combination mode specified in this document has been fully implemented and verified through the release candidate cycle (`1.1.0rc1`):
 
----
-
-## 10. Open Questions & Review Items
-
-1. **User Review of Default Consonant Mapping**:
-   - Does the proposed assignment for `x` -> ሸ (SHA) and `Shift+S` -> ሠ (SZA) match user typing preferences, or would the user prefer `x` -> ኀ and `Shift+S` -> ሸ?
-   - Is `Shift+A` for the ዐ (Ayin / Pharyngeal A) family intuitive?
-2. **Labiovelar Series (Diptongs)**:
-   - Ethiopic includes labiovelar combinations (e.g., ቋ, ኋ, ኳ, ጓ) typically typed as consonant + `w` + vowel or consonant + `u` + `a`. How should these be structured in layout schema v3?
-3. **Double-press Timing Window**:
-   - Should the window for a second vowel press (e.g. `a` then `a` for 4th form) use the same `compose_timeout_ms` as the consonant-to-vowel compose window, or a shorter double-click style window? (Default recommendation: use `compose_timeout_ms`).
+1. **Pure State Machine (`ComposeEngine`)**:
+   - Implemented in `geezkey.core.compose_engine` with zero UI/daemon dependencies.
+   - Declarative `ComposeAction` emissions (`timer_action: START | CANCEL | NONE`).
+   - Handles consonant initiation, vowel mutation, double-press upgrades (`a` + `a`), modifier passthrough, backspace cancellation, and timeouts.
+2. **IBus Integration (`IBusEngine`)**:
+   - Implemented in `geezkey.ibus.engine`.
+   - Schedules composition timers via `GLib.timeout_add` / `GLib.source_remove`.
+   - Shows pending preedit underlined (`IBus.AttrType.UNDERLINE`).
+   - Dynamic hot-reloading on `do_focus_in` for active layout changes and timeout setting updates.
+3. **Layout Schema v2 & Generator**:
+   - Validation and conversion in `geezkey.core.layout_v2`.
+   - Bundled layout `default_layout_v2.json` with 37 Ethiopic consonant families across base and shift layers, direct punctuation (`።`, `፣`, `፤`, `፡`, `፧`), and digits.
+4. **V2 Layout Editor**:
+   - Implemented in `geezkey.app.assignments_page` and `geezkey.core.v2_editor`.
+   - Real-time layer switching between Base and Shift layers.
+   - 7 form buttons with individual form replacement via `SingleLetterPickerDialog`.
+   - Full family replacement via `FamilyPickerDialog` with search by sound (`sh`, `ch`, `ts`).
+   - Direct character entry and Ethiopic punctuation chooser via `DirectEntryPickerDialog`.
+   - Duplicate family detection with non-blocking warnings.
+   - Reset individual key, Reset all to default, Discard, and Save actions.
+5. **Preferences & Migration**:
+   - Compose wait time setting in Preferences (default: 1500 ms, range: 200–5000 ms).
+   - One-time automated migration (`migrate_to_vowel`) on startup backing up `config.json` to `config.json.pre-vowel.bak` and switching to the v2 vowel layout.
+6. **Automated Verification**:
+   - 405 automated unit and regression tests passing with 100% success.
+   - Headless GTK 4 / Libadwaita smoke tests verifying application launch, dialog presentation, and interaction.

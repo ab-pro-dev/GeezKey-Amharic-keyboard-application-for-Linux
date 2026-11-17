@@ -7,7 +7,9 @@ import pytest
 
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.layout_manager import (
+    copy_private_backup,
     create_layout,
+    ensure_private_permissions,
     export_layout,
     get_active_layout,
     import_layout,
@@ -17,6 +19,7 @@ from geezkey.core.layout_manager import (
     needs_reload,
     restore_default_layout,
     set_active_layout,
+    tidy_preferences,
 )
 
 SAMPLE_VALID_LAYOUT = {
@@ -660,4 +663,204 @@ def test_migrate_to_vowel_preserves_existing_vowel_json(tmp_path: Path):
     # Verify custom vowel was NOT overwritten
     loaded = json.loads((cm.layouts_dir / "vowel.json").read_text(encoding="utf-8"))
     assert loaded["description"] == "User custom vowel layout"
+
+
+def test_tidy_preferences_removes_obsolete_key(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    initial_config = {
+        "current_layout": "vowel",
+        "preferences": {
+            "previous_layout": "default",
+            "theme": "dark",
+            "compose_timeout_ms": 1500,
+        },
+    }
+    cm.config_file.write_text(json.dumps(initial_config, indent=2), encoding="utf-8")
+
+    result = tidy_preferences(cm)
+    assert result is True
+
+    updated = json.loads(cm.config_file.read_text(encoding="utf-8"))
+    assert "previous_layout" not in updated["preferences"]
+    assert updated["preferences"]["theme"] == "dark"
+    assert updated["preferences"]["compose_timeout_ms"] == 1500
+    assert updated["current_layout"] == "vowel"
+
+
+def test_tidy_preferences_no_write_when_clean(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    clean_config = {
+        "current_layout": "vowel",
+        "preferences": {
+            "theme": "system",
+            "compose_timeout_ms": 1500,
+        },
+    }
+    cm.config_file.write_text(json.dumps(clean_config, indent=2), encoding="utf-8")
+    mtime_before = cm.config_file.stat().st_mtime_ns
+
+    result = tidy_preferences(cm)
+    assert result is False
+    assert cm.config_file.stat().st_mtime_ns == mtime_before
+
+
+def test_tidy_preferences_invalid_or_missing_config_does_not_raise(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    # 1. Missing file
+    assert tidy_preferences(cm) is False
+
+    # 2. Corrupted file
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    cm.config_file.write_text("NOT JSON!", encoding="utf-8")
+    assert tidy_preferences(cm) is False
+
+    # 3. Non-dict JSON
+    cm.config_file.write_text("[1, 2, 3]", encoding="utf-8")
+    assert tidy_preferences(cm) is False
+
+    # 4. Non-dict preferences
+    cm.config_file.write_text(json.dumps({"preferences": "not a dict"}), encoding="utf-8")
+    assert tidy_preferences(cm) is False
+
+
+def test_private_backup_default_json_bak_mode_0600(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+    default_file = cm.layouts_dir / "default.json"
+    default_file.write_text("{}", encoding="utf-8")
+
+    res = restore_default_layout(cm)
+    assert res.ok is True
+    bak_file = cm.layouts_dir / "default.json.bak"
+    assert bak_file.is_file()
+    assert (bak_file.stat().st_mode & 0o777) == 0o600
+
+
+def test_private_backup_tightens_existing_default_json_bak(tmp_path: Path):
+    import os
+    cm = ConfigManager(tmp_path)
+    cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+    default_file = cm.layouts_dir / "default.json"
+    default_file.write_text("{}", encoding="utf-8")
+    bak_file = cm.layouts_dir / "default.json.bak"
+    bak_file.write_text("old-backup", encoding="utf-8")
+    os.chmod(bak_file, 0o644)
+    assert (bak_file.stat().st_mode & 0o777) == 0o644
+
+    res = restore_default_layout(cm)
+    assert res.ok is True
+    assert (bak_file.stat().st_mode & 0o777) == 0o600
+
+
+def test_private_backup_pre_vowel_bak_mode_0600(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    cm.layouts_dir.mkdir(parents=True, exist_ok=True)
+    (cm.layouts_dir / "default.json").write_text(
+        json.dumps(SAMPLE_VALID_LAYOUT), encoding="utf-8"
+    )
+    cm.config_file.write_text(
+        json.dumps({"current_layout": "default"}), encoding="utf-8"
+    )
+
+    migrated, msg = migrate_to_vowel(cm)
+    assert migrated is True
+    bak_file = cm.config_dir / "config.json.pre-vowel.bak"
+    assert bak_file.is_file()
+    assert (bak_file.stat().st_mode & 0o777) == 0o600
+
+
+def test_private_backup_tightens_existing_pre_vowel_bak(tmp_path: Path):
+    import os
+    cm = ConfigManager(tmp_path)
+    cm.config_dir.mkdir(parents=True, exist_ok=True)
+    bak_file = cm.config_dir / "config.json.pre-vowel.bak"
+    bak_file.write_text("{}", encoding="utf-8")
+    os.chmod(bak_file, 0o644)
+    assert (bak_file.stat().st_mode & 0o777) == 0o644
+
+    # Run migrate_to_vowel
+    migrate_to_vowel(cm)
+    assert (bak_file.stat().st_mode & 0o777) == 0o600
+
+
+def test_fresh_init_creates_private_permissions(tmp_path: Path):
+    cm = ConfigManager(tmp_path / "geezkey")
+    cm.ensure_initialized()
+
+    assert (cm.config_dir.stat().st_mode & 0o777) == 0o700
+    assert (cm.layouts_dir.stat().st_mode & 0o777) == 0o700
+    assert (cm.config_file.stat().st_mode & 0o777) == 0o600
+    assert ((cm.layouts_dir / "default.json").stat().st_mode & 0o777) == 0o600
+
+
+def test_ensure_private_permissions_tightens_existing_and_skips_symlinks(tmp_path: Path):
+    import os
+    base = tmp_path / "geezkey"
+    cm = ConfigManager(base)
+
+    base.mkdir(mode=0o775)
+    os.chmod(base, 0o775)
+    cm.layouts_dir.mkdir(mode=0o775)
+    os.chmod(cm.layouts_dir, 0o775)
+
+    cm.config_file.write_text("{}", encoding="utf-8")
+    os.chmod(cm.config_file, 0o644)
+
+    pre_vowel_bak = base / "config.json.pre-vowel.bak"
+    pre_vowel_bak.write_text("{}", encoding="utf-8")
+    os.chmod(pre_vowel_bak, 0o644)
+
+    l_file = cm.layouts_dir / "custom.json"
+    l_file.write_text("{}", encoding="utf-8")
+    os.chmod(l_file, 0o644)
+
+    bak_file = cm.layouts_dir / "custom.json.bak"
+    bak_file.write_text("{}", encoding="utf-8")
+    os.chmod(bak_file, 0o644)
+
+    # Symlink pointing to an outside file
+    outside_file = tmp_path / "outside.json"
+    outside_file.write_text("{}", encoding="utf-8")
+    os.chmod(outside_file, 0o644)
+
+    symlink_file = cm.layouts_dir / "symlink.json"
+    symlink_file.symlink_to(outside_file)
+
+    ensure_private_permissions(cm)
+
+    assert (base.stat().st_mode & 0o777) == 0o700
+    assert (cm.layouts_dir.stat().st_mode & 0o777) == 0o700
+    assert (cm.config_file.stat().st_mode & 0o777) == 0o600
+    assert (pre_vowel_bak.stat().st_mode & 0o777) == 0o600
+    assert (l_file.stat().st_mode & 0o777) == 0o600
+    assert (bak_file.stat().st_mode & 0o777) == 0o600
+    # Outside file must remain untouched
+    assert (outside_file.stat().st_mode & 0o777) == 0o644
+
+
+def test_ensure_private_permissions_missing_directory_does_not_raise(tmp_path: Path):
+    cm = ConfigManager(tmp_path / "nonexistent")
+    # Must not raise
+    ensure_private_permissions(cm)
+
+
+def test_export_layout_keeps_default_permissions(tmp_path: Path):
+    import os
+    cm = ConfigManager(tmp_path / "geezkey")
+    cm.ensure_initialized()
+
+    export_dest = tmp_path / "exported_layout.json"
+    res = export_layout(cm, "default", export_dest)
+    assert res.ok is True
+    assert export_dest.is_file()
+
+    cur_umask = os.umask(0)
+    os.umask(cur_umask)
+    expected_mode = 0o666 & ~cur_umask
+    assert (export_dest.stat().st_mode & 0o777) == expected_mode
+
+
 

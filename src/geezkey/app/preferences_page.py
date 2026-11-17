@@ -116,8 +116,8 @@ def save_preference(config_manager: ConfigManager, key: str, value: Any) -> None
     prefs[key] = value
 
     try:
-        with open(config_manager.config_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        from geezkey.core.config_manager import write_private_json
+        write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
     except Exception:
         pass
 

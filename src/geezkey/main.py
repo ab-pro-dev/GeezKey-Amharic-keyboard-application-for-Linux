@@ -66,13 +66,19 @@ class GeezKeyApplication(BaseApp):
 
         try:
             from geezkey.core.config_manager import ConfigManager
-            from geezkey.core.layout_manager import migrate_to_vowel
+            from geezkey.core.layout_manager import (
+                ensure_private_permissions,
+                migrate_to_vowel,
+                tidy_preferences,
+            )
 
             cm = ConfigManager()
             migrate_to_vowel(cm)
+            tidy_preferences(cm)
+            ensure_private_permissions(cm)
         except Exception as exc:
             logger.warning(
-                "Vowel mode migration failed at startup (%s)",
+                "Startup migration/tidy failed (%s)",
                 type(exc).__name__,
             )
 
