@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from typing import Any, Sequence
 
@@ -18,6 +19,8 @@ except (ValueError, ImportError):
 from gi.repository import Gio, GLib, Gtk
 
 from geezkey.app.window import GeezKeyWindow
+
+logger = logging.getLogger(__name__)
 
 APP_ID = "org.geezkey.GeezKey"
 
@@ -55,6 +58,30 @@ class GeezKeyApplication(BaseApp):
             self._start_minimized = True
         return -1
 
+    def do_startup(self) -> None:
+        if HAS_ADW:
+            Adw.Application.do_startup(self)
+        else:
+            Gtk.Application.do_startup(self)
+
+        try:
+            from geezkey.core.config_manager import ConfigManager
+            from geezkey.core.layout_manager import (
+                ensure_private_permissions,
+                migrate_to_vowel,
+                tidy_preferences,
+            )
+
+            cm = ConfigManager()
+            migrate_to_vowel(cm)
+            tidy_preferences(cm)
+            ensure_private_permissions(cm)
+        except Exception as exc:
+            logger.warning(
+                "Startup migration/tidy failed (%s)",
+                type(exc).__name__,
+            )
+
     def do_activate(self) -> None:
         if self._start_minimized:
             self._start_minimized = False
@@ -72,9 +99,21 @@ def create_application() -> GeezKeyApplication:
     return GeezKeyApplication()
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, config_dir: Path | None = None) -> int:
     if argv is None:
         argv = sys.argv
+
+    if "--install-vowel-layout" in argv:
+        from pathlib import Path
+        from geezkey.core.config_manager import ConfigManager, get_user_config_dir
+        from geezkey.core.layout_manager import install_bundled_v2_layout
+
+        target_dir = config_dir or get_user_config_dir()
+        cm = ConfigManager(target_dir)
+        ok, msg = install_bundled_v2_layout(cm)
+        print(msg)
+        return 0 if ok else 1
+
     app = create_application()
     return app.run(list(argv))
 

@@ -1,6 +1,50 @@
 # GeezKey User Guide
 
-GeezKey is a customizable Amharic keyboard input method and layout management tool for Linux.
+GeezKey is a customizable Amharic keyboard input method and layout management tool for Linux. It provides natural vowel-combination typing for Ethiopic script alongside a visual desktop application for configuring layouts and preferences.
+
+---
+
+## How Vowel Typing Works
+
+In GeezKey, Amharic characters are typed by pressing a **consonant key followed by a vowel key** within a configurable wait time (default: 1500 ms):
+
+### Consonant + Vowel Combinations
+Pressing a consonant key initially displays the consonant's **6th form** (*Sades*, e.g., `ህ`). If a vowel key is pressed before the wait time expires, the character transforms into the corresponding order:
+
+| Combination | Order (Name) | Example with 'h' | Resulting Character |
+|:---|:---|:---|:---|
+| `h` + `a` | 1st order (*Ge'ez*) | `h` + `a` | **ሀ** |
+| `h` + `u` | 2nd order (*Ka'eb*) | `h` + `u` | **ሁ** |
+| `h` + `i` | 3rd order (*Sales*) | `h` + `i` | **ሂ** |
+| `h` + `a` + `a` | 4th order (*Rabe*) | `h` + `a` + `a` (double `a`) | **ሃ** |
+| `h` + `e` | 5th order (*Hames*) | `h` + `e` | **ሄ** |
+| `h` alone / timeout | 6th order (*Sades*) | `h` alone (or wait) | **ህ** |
+| `h` + `o` | 7th order (*Sabe*) | `h` + `o` | **ሆ** |
+
+### Typing Whole Words (Example: "salaam")
+To type the word **"salaam"** (**ሰላም**):
+1. Press `s` then `a` -> produces **ሰ** (1st form of S family).
+2. Press `l` then `a` then `a` -> produces **ላ** (4th form of L family via double `a`).
+3. Press `m` alone and press space or type the next word -> produces **ም** (6th form of M family).
+Result: **ሰላም**
+
+### Standalone Vowels
+When a vowel key is pressed without any preceding consonant, it produces the standalone vowel family:
+- `a` alone -> **አ** (1st form)
+- `u` alone -> **ኡ** (2nd form)
+- `i` alone -> **ኢ** (3rd form)
+- `a` + `a` (double `a`) -> **ኣ** (4th form)
+- `e` alone -> **ኤ** (5th form)
+- `Shift+E` -> **እ** (6th form, direct key on the Shift layer)
+- `o` alone -> **ኦ** (7th form)
+
+### Timing, Cancelling, and Finishing
+- **Preedit Display**: Pending letters are shown underlined in applications that support inline preedit; in an application that does not, the letter simply appears when it is finished.
+- **Wait Time Window**: You have until the wait time expires (default 1500 ms) to type a vowel. If the timer expires or you type another consonant, the pending 6th form is committed immediately.
+- **Backspace**: Pressing Backspace while a character is pending cancels the pending character and clears the preedit buffer without committing text.
+- **Finishing Keys**: Pressing Space, Enter, Tab, an arrow key, punctuation, or a modifier shortcut (`Ctrl`, `Alt`, `Super`) immediately finishes (commits) the pending character first and then performs the key's normal action.
+
+---
 
 ## Application Pages
 
@@ -8,114 +52,121 @@ GeezKey organizes its interface into six navigation pages:
 
 ### 1. Home
 The Home page provides an overview of your input method and configuration status:
-- **Input Mode**: Live display of the current active input source (English or Amharic/GeezKey), automatically updating when you switch sources with your desktop shortcut.
-- **Active Layout**: Displays the active layout name (e.g., `default`).
-- **Available Layouts**: List of all layouts installed in `~/.config/geezkey/layouts/`. Allows you to create new layouts, import, export, activate, or restore defaults.
-- **IBus Integration Status**:
-  - **Component XML**: Displays whether the IBus component XML was found (`Installed (<path>)`) or not found (`Not installed (searched: <dirs>)`).
-  - **IBus Engine**: Displays whether the engine is registered in `ibus list-engine`.
+- **Status Group**:
+  - **Input Mode**: Live display of the current active input source (e.g., `English (US)` or `Amharic (GeezKey)`), automatically updating when you switch sources with your desktop shortcut.
+  - **Active Layout**: Displays the active layout name (e.g., `vowel` or `default`).
+- **Available Layouts Group**:
+  - Displays all installed version 2 layouts found in `~/.config/geezkey/layouts/` (older v1 files are excluded from the list).
+  - Each layout row shows an **Active** badge (or a **Set Active** button to switch layouts) and an **Export...** button.
+  - Header actions:
+    - **New...**: Prompts for a layout name and creates a new layout file by duplicating the active layout.
+    - **Import...**: Opens a file chooser to import an external `.json` layout file (validated against schema v2).
+    - **Restore Default**: Restores the factory default v2 layout into `~/.config/geezkey/layouts/default.json` (backing up any existing file to `default.json.bak`). The currently active layout remains unchanged.
+- **IBus Configuration Status Group**:
+  - **Component XML**: Displays whether the IBus component XML is installed on the system.
+  - **Engine Registration**: Displays whether the engine is registered in `ibus list-engine`.
 
 ### 2. Keyboard Layout
 Displays a visual, read-only representation of the currently active keyboard layout. A layer switcher allows toggling between the **Base** layer and the **Shift** layer to inspect character assignments across standard keyboard rows.
 
-### 3. Key Assignments
-An interactive editor for modifying key mappings of the active layout:
-- Select the target layer (**Base** or **Shift**).
-- Choose any standard key from the key selector.
-- Enter a single Amharic or Ethiopic character in the text entry field.
-- Click **Save** to write the change to the layout JSON file.
-- The engine automatically reloads the updated mappings the next time you focus a text field.
+### 3. Key Assignments (Layout Editor)
+An interactive visual editor for customizing the active keyboard layout:
+- **Layer Toggle**: Switch between the **Base Layer** (Normal) and the **Shift Layer**.
+- **Key Selector**: Click any key on the visual keyboard to view and edit its assignments in the right-hand panel.
+- **7 Form Buttons**: When a key is assigned to a consonant family, the panel displays 7 buttons corresponding to forms 1 through 7 (*Ge'ez* through *Sabe*).
+- **Replace Whole Family**: Click **Replace whole family** to open the **Family Picker Dialog**. This displays a grid of 37 Ethiopic consonant families and includes a search bar allowing you to search by sound (for example, typing `sh` finds ሸ, `ch` finds ቸ/ጨ, `ts` finds ጸ/ፀ).
+- **Change Single Form**: Click any of the individual form buttons to open the **Single Letter Picker Dialog** and replace just that specific form.
+- **Direct Characters & Punctuation**: For keys mapped to direct characters (such as digits and punctuation), the panel shows the character, code point, and Unicode name. Click **Change character** to enter a character or open the **Ethiopic Punctuation Chooser** for quick access to `፡`, `።`, `፣`, `፤`, `፥`, `፦`, `፧`, and `፨`.
+- **Empty Keys**: Keys with no assignment display an empty state with buttons to **Assign a family** or **Assign a character**.
+- **Action Buttons**:
+  - **Clear key**: Clears the assignment for the selected key in the current layer.
+  - **Reset key to default**: Reverts the selected key to its assignment in the factory default layout.
+  - **Reset all to default**: Reverts all keys across both layers back to factory default values in memory (does not save to disk until you click Save).
+- **Save and Discard**:
+  - Click **Save** to write your changes to the layout JSON file. The engine reloads changes automatically on your next keystroke or focus.
+  - Click **Discard Changes** to revert unsaved in-memory edits.
+- **Duplicate Warnings**: A non-blocking banner warns if a consonant family is assigned to multiple keys simultaneously.
+- **Fixed Vowel Keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be reassigned in the editor.
 
 ### 4. Shortcuts
 Inspects and manages your desktop's input switching shortcut:
 - Displays current GNOME and IBus switching shortcuts.
 - Allows specifying a new shortcut for GNOME's input source switching (`org.gnome.desktop.wm.keybindings switch-input-source`).
-- Detects potential keybinding conflicts with existing shortcuts.
-- Backs up your original shortcut in `config.json` and provides a **Restore** button to revert changes.
-*(Note: This page modifies GNOME's desktop-wide input switcher; it does not assign a direct hotkey to GeezKey alone.)*
+- Accepts standard shortcut notations such as `Ctrl+Space` or `<Control>space`, automatically storing them in GNOME's canonical format (`['<Control>space']`).
+- **Restore Default**: Restores GNOME's factory default shortcut (`<Super>space`).
+- *(Note: This page manages GNOME's desktop-wide input switcher; it has no effect on non-GNOME desktop environments).*
 
 ### 5. Preferences
 Configures application behavior and appearance:
 - **Theme**: Select between **System**, **Light**, and **Dark** themes. The color scheme updates live across the application and persists to `config.json`.
-- **On-Screen Keyboard**: A preview toggle that saves a boolean setting (`enable_osk`) to `config.json`. *(Note: A virtual on-screen keyboard is not implemented in version 1.0.)*
+- **Compose Wait Time**: Adjust the wait time window for vowel composition (range: 200 ms to 5000 ms, default: 1500 ms). Changes are saved to `config.json` and apply automatically when you click into any text field.
+- **On-Screen Keyboard**: A preview toggle that saves a boolean setting (`enable_osk`) to `config.json`. *(Note: A virtual on-screen keyboard is not implemented yet).*
 - **Launch on Login**: Enables or disables background startup by managing `~/.config/autostart/geezkey.desktop`.
 
 ### 6. About
-Displays version information (`1.0.0rc1`), application description, MIT license reference, and link to the source repository.
+Displays version information (`1.1.0rc1`), application description, MIT license reference, and links to documentation and the source repository.
 
 ---
 
-## Layout Management
+## Upgrading from 1.0.0-rc1
 
-Layouts are stored as JSON files in `~/.config/geezkey/layouts/`. The Home page provides full layout management:
+GeezKey 1.1.0 replaces the older direct-mapping mode with the vowel-combination typing engine.
 
-- **New...**: Prompts for a layout name and creates a new layout file by duplicating the currently active layout.
-- **Import...**: Opens a file chooser to import a valid `.json` layout file. The file is validated against the schema, checked for 1 MB maximum size, and saved to your layouts folder. If a naming collision occurs, you are prompted to provide a unique name.
-- **Export...**: Exports any available layout to an external `.json` file with formatted UTF-8 encoding.
-- **Set Active**: Sets the chosen layout as the active typing layout in `config.json`.
-- **Restore Default**: Restores the bundled factory default layout. The existing `default.json` is safely backed up to `default.json.bak` before restoring.
+When you launch GeezKey for the first time after upgrading:
+1. **Automatic One-Time Migration**:
+   - If your active layout is an older version 1 layout, GeezKey automatically backs up your configuration to `~/.config/geezkey/config.json.pre-vowel.bak`.
+   - It installs the bundled v2 vowel layout as `~/.config/geezkey/layouts/vowel.json` (if not already present).
+   - It sets `vowel` as your active layout and marks migration as complete.
+   - **Your legacy v1 layout files remain completely intact on disk.**
+2. **Engine Compatibility**:
+   - The IBus engine automatically translates older v1 layout files in memory, allowing legacy layouts to continue functioning if selected.
+   - The graphical editor and layout list exclusively manage modern v2 layouts. The older one-key-one-letter mode is no longer offered in the application.
+
+---
+
+## Restore Default vs Reset all to default
+
+It is important to understand the difference between these two actions:
+- **Restore Default** (on the **Home** page):
+  Restores the factory default v2 layout into `~/.config/geezkey/layouts/default.json`. If `default.json` already exists, it is backed up to `default.json.bak`. This operation does not change which layout is currently active in `config.json`.
+- **Reset all to default** (in the **Key Assignments** editor):
+  Resets all key assignments in the currently edited layout back to the factory default values in memory. It does not write anything to disk until you click **Save**.
 
 ---
 
 ## Engine Hot-Reload
 
-When you edit a layout or switch the active layout in the GeezKey application, **you do not need to restart the engine or log out**.
+When you edit a layout, adjust the compose wait time, or switch the active layout, **you do not need to restart the engine or log out**.
 
-The engine computes a fast layout signature (active layout name and modification timestamps) whenever an input focus-in or engine-enable event occurs. If the signature changes, the mapping engine reloads the layout in memory instantly with zero per-key file access overhead.
+The engine computes a fast layout signature whenever an input focus-in or engine-enable event occurs. If the configuration or layout file has changed, the engine instantly reloads the updated mappings and timeout in memory with zero per-key file access overhead.
 
 ---
 
-## Keyboard Shortcuts & Command Line
+## Command Line Options
 
-- **Quit Application**: Press `Ctrl+Q` to exit the GeezKey application.
-- **Start Minimized**: Run `geezkey --minimized` (or `-m`) to start GeezKey in the background without presenting a window.
+- `geezkey`: Launch the graphical interface.
+- `geezkey --minimized` (or `-m`): Start GeezKey in the background without presenting a window.
+- `geezkey --install-vowel-layout`: Advanced option that adds the bundled vowel layout as "vowel" without opening a window.
+- `geezkey --help`: View available command-line options.
 
 ---
 
 ## File Locations
 
-- `~/.config/geezkey/config.json`: General configuration, active layout name (`current_layout`), and preferences.
-- `~/.config/geezkey/layouts/`: User layout JSON files (e.g., `default.json`).
-- `~/.config/geezkey/layouts/default.json.bak`: Backup created when restoring default layout.
+- `~/.config/geezkey/config.json`: General configuration, active layout name (`current_layout`), and preferences (including `compose_timeout_ms`).
+- `~/.config/geezkey/config.json.pre-vowel.bak`: Backup created automatically during migration from 1.0.0-rc1.
+- `~/.config/geezkey/layouts/`: User layout JSON files (e.g., `vowel.json`, `default.json`).
+- `~/.config/geezkey/layouts/default.json.bak`: Backup created when using "Restore Default".
 - `~/.cache/geezkey/engine.log`: Engine activity log file (permissions `0600`).
 - `~/.config/autostart/geezkey.desktop`: Autostart desktop entry (created when "Launch on Login" is enabled).
 
 ---
 
-## Layout JSON Format
+## Layout JSON Format (v2)
 
-Layouts follow schema version 1. Below is a minimal example layout file using Amharic characters:
+GeezKey layouts follow schema version 2. Layouts define consonant families (7 orders), direct keys, vowel lookup tables, double-press rules, and standalone vowels.
 
-```json
-{
-  "schema_version": 1,
-  "name": "Custom Amharic Layout",
-  "description": "Example layout mapping keys to Ethiopic characters",
-  "layers": {
-    "base": {
-      "KEY_A": "ሀ",
-      "KEY_B": "በ",
-      "KEY_C": "ጨ",
-      "KEY_D": "ደ",
-      "KEY_E": "ዐ"
-    },
-    "shift": {
-      "KEY_A": "ሃ",
-      "KEY_B": "ቡ",
-      "KEY_C": "ጩ",
-      "KEY_D": "ዱ",
-      "KEY_E": "ዑ"
-    }
-  }
-}
-```
-
-### Format Rules
-- `schema_version` must be integer `1`.
-- `name` is required (string up to 64 characters).
-- `layers` must define `base` and optional `shift`.
-- Keys must match valid Linux evdev names (e.g., `KEY_A` through `KEY_Z`, `KEY_0` through `KEY_9`, punctuation keys).
-- Values must be single UTF-8 characters.
+For the complete schema specification and JSON structure, see the [Layout Schema Specification](layout-schema.md).
 
 ---
 
@@ -136,51 +187,57 @@ Layouts follow schema version 1. Below is a minimal example layout file using Am
   ```
 
 ### 2. Typing does not produce Amharic characters
-- Confirm GeezKey is the active input source by checking the top bar or running:
+- Confirm GeezKey is the active input source:
   ```bash
   ibus engine
   ```
   It should output `geezkey`.
 - Check `~/.cache/geezkey/engine.log` for any engine errors.
 
-### 3. Engine Logs
+### 3. Vowel composition feels too fast or too slow
+- Open **GeezKey > Preferences**.
+- Adjust the **Compose Wait Time** number box (e.g. increase toward 2000 ms if you want more time, or decrease toward 800 ms if you type rapidly).
+- Click into any text field; the engine will immediately apply the new wait time.
+
+### 4. Engine Logs & Privacy
 The engine logs lifecycle events, layout reloads, and error messages to:
 ```bash
 ~/.cache/geezkey/engine.log
 ```
-- Per-key logging is disabled by default for privacy.
+- Keystroke logging is disabled by default for privacy. No typed text is ever recorded in standard operations.
+- The engine log file is readable only by the user (mode 0600) and the log directory is created private (mode 0700) when the engine creates it.
+- Per-key debugging is only active when `GEEZKEY_DEBUG=1` is explicitly present in the environment of the process that launches the engine.
 - If the log file exceeds 1 MB, it is automatically rotated to `engine.log.1`.
 
 ---
 
 ## Tested Environments
 
-GeezKey 1.0.0~rc1 has been tested and verified in the following environment:
+GeezKey has been tested and verified in the following environment:
 - **Operating System**: Ubuntu 26.04.1 LTS (Resolute Raccoon)
 - **Session Type**: Wayland
 - **Desktop Environment**: GNOME (ubuntu:GNOME)
 - **Python Version**: 3.14.4
-- **Verification**: Package build (`.deb`), system installation, engine registration in IBus, input source switching, text typing in GTK text editors, background autostart, layout switching, and automated test suite (261 tests).
+- **Verification**: Package installation (`.deb`), upgrade over an older package (such as 1.0.0-rc1), package removal, engine registration in IBus, input source switching, text typing in a GTK text editor, a web browser field, and a terminal emulator, background autostart, layout switching, and automated test suite.
 
 ### Untested Environments
 
-The following environments have **not** yet been tested:
+The following environments have **not** been tested:
 - X11 display server sessions
-- Other Linux distributions (Debian, Linux Mint, Fedora, Arch Linux, Kali Linux, etc.)
+- Other Linux distributions (Debian, Linux Mint, Kali Linux, Fedora, etc.)
 - Other desktop environments (KDE Plasma, XFCE, MATE, Cinnamon, etc.)
-- Web browsers (Firefox, Chrome, Chromium)
-- Terminal emulators (GNOME Terminal, Alacritty, Kitty)
-- Electron-based desktop applications (VS Code, Slack, Discord)
+- Electron-based desktop applications
+- Applications without preedit support
 
 ---
 
 ## Known Limitations
 
-- **Direct mapping only**: Version 1.0 implements direct key-to-character mapping only. There is no phonetic transliteration or vowel-combination input mode (e.g., typing 'h' followed by 'e' to produce 'ሀ'); phonetic input is planned for a future release.
-- **No predictive text**: There is no predictive text, autocomplete, or dictionary lookup; text is entered character by character.
-- **No layout deletion in GUI**: The application does not currently have a "Delete Layout" button. To remove a layout, delete its JSON file manually from `~/.config/geezkey/layouts/`.
-- **No custom application icon**: The application does not yet bundle custom icon artwork and uses generic system/settings icons.
+- **Labialized letters**: Typing for the labialized "w" letters (for example ጓ ቋ ኳ ሏ ሟ ሷ ቧ) is not implemented yet (the layout file format already has room for the "w" series).
+- **Fixed vowel keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be edited in the UI.
+- **No application icon**: The application does not yet bundle custom icon artwork and uses generic system/settings icons.
+- **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
 - **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Shortcuts page**: The Shortcuts page configures GNOME's desktop-wide input switching shortcut (`org.gnome.desktop.wm.keybindings switch-input-source`). It does not register an application-specific direct hotkey and has no effect on non-GNOME desktop environments.
-- **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that stores a boolean configuration value; no virtual on-screen keyboard is implemented yet.
-- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately pass through to preserve desktop application shortcuts.
+- **Shortcuts page**: The Shortcuts page configures GNOME's desktop-wide input switching shortcut (`org.gnome.desktop.wm.keybindings switch-input-source`). It only works on GNOME and has no effect on other desktop environments.
+- **No layout deletion in GUI**: The application does not currently have a "Delete Layout" button. To remove a layout, delete its JSON file manually from `~/.config/geezkey/layouts/`.
+- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts.

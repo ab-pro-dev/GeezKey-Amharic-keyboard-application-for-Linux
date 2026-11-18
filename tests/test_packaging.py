@@ -17,18 +17,20 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_bundled_default_layout_exists_and_valid():
-    """Verify bundled default_layout.json exists and satisfies layout schema."""
+    """Verify bundled default_layout_v2.json exists and satisfies layout schema."""
+    from geezkey.core.layout_v2 import validate_layout_v2
+
     assert BUNDLED_DEFAULT_PATH.is_file()
 
     with open(BUNDLED_DEFAULT_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    assert data.get("schema_version") == 1
+    assert data.get("schema_version") == 2
     assert data.get("name") is not None
     assert "layers" in data
     assert "base" in data["layers"]
 
-    val_res = validate_layout(data)
+    val_res = validate_layout_v2(data)
     assert val_res.ok is True
 
 
@@ -39,7 +41,7 @@ def test_app_loads_default_layout_via_config_manager(tmp_path: Path):
 
     layout_data, val_res = cm.load_layout("default")
     assert val_res.ok is True
-    assert layout_data["schema_version"] == 1
+    assert layout_data["schema_version"] == 2
     assert "base" in layout_data["layers"]
 
 
@@ -70,7 +72,7 @@ def test_packaging_ibus_component_template():
     content = component_template.read_text(encoding="utf-8")
     assert "<exec>/usr/bin/geezkey-engine</exec>" in content
     assert "<name>org.freedesktop.IBus.GeezKey</name>" in content
-    assert "<version>1.0.0rc1</version>" in content
+    assert "<version>1.1.0rc1</version>" in content
     assert "Packaging Template" in content
     assert "src/geezkey/ibus/component.xml" in content
 
@@ -98,7 +100,7 @@ def test_rendered_ibus_component_xml():
 
     ver_elem = root.find("version")
     assert ver_elem is not None
-    assert ver_elem.text == "1.0.0rc1"
+    assert ver_elem.text == "1.1.0rc1"
 
     engines = root.findall(".//engine/name")
     engine_names = [e.text for e in engines]

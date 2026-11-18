@@ -1,48 +1,124 @@
-# GeezKey Layout File Specification (v1)
+# GeezKey Layout File Specification (Schema Version 2)
 
 ## Overview
-GeezKey layout files are UTF-8 encoded JSON documents defining key-to-character mappings across input layers. The root structure must be a single JSON object.
+GeezKey layout files are UTF-8 encoded JSON documents defining keyboard layer mappings, consonant families, direct single-character keys, vowel lookup tables, and standalone vowels.
+
+The root structure must be a single JSON object with `schema_version` equal to `2`.
+
+---
 
 ## Format Example
+
+Below is an excerpt from the bundled default layout (`default_layout_v2.json`):
+
 ```json
 {
-  "schema_version": 1,
-  "name": "Default",
-  "description": "optional text",
+  "schema_version": 2,
+  "name": "Default (Amharic Vowel-Combination)",
+  "description": "Default Amharic layout with vowel-combination typing for GeezKey",
+  "vowels": {
+    "KEY_A": 1,
+    "KEY_U": 2,
+    "KEY_I": 3,
+    "KEY_E": 5,
+    "KEY_O": 7
+  },
+  "double_press": {
+    "KEY_A": 4
+  },
+  "standalone_vowels": [
+    "አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"
+  ],
+  "labialized": {},
   "layers": {
     "base": {
-      "KEY_A": "ሀ"
+      "KEY_H": ["ሀ", "ሁ", "ሂ", "ሃ", "ሄ", "ህ", "ሆ"],
+      "KEY_L": ["ለ", "ሉ", "ሊ", "ላ", "ሌ", "ል", "ሎ"],
+      "KEY_M": ["መ", "ሙ", "ሚ", "ማ", "ሜ", "ም", "ሞ"],
+      "KEY_1": "1",
+      "KEY_DOT": "።",
+      "KEY_COMMA": "፣",
+      "KEY_SEMICOLON": "፤"
     },
-    "shift": {}
+    "shift": {
+      "KEY_H": ["ሐ", "ሑ", "ሒ", "ሓ", "ሔ", "ሕ", "ሖ"],
+      "KEY_E": "እ",
+      "KEY_SEMICOLON": "፡",
+      "KEY_SLASH": "፧"
+    }
   }
 }
 ```
 
+---
+
 ## Top-Level Schema
 
 | Field | Type | Required | Description / Constraints |
-| :--- | :--- | :--- | :--- |
-| `schema_version` | integer | Yes | Must be exactly `1`. Any other value is rejected. |
+|:---|:---|:---|:---|
+| `schema_version` | integer | Yes | Must be integer `2`. Files with `schema_version: 1` are legacy layouts translated in memory. |
 | `name` | string | Yes | 1–64 characters after trimming whitespace. No control characters. |
-| `description` | string | No | Optional human-readable description. Max 256 characters. |
-| `layers` | object | Yes | Container for layer mappings. Only `"base"` and `"shift"` keys allowed. |
+| `description` | string | No | Optional human-readable description. Maximum 256 characters. |
+| `vowels` | object | Yes | Mapping of Linux evdev key names (`KEY_*`) to 1-based order integers in range `[1, 7]`. |
+| `double_press` | object | Yes | Mapping of vowel key names to upgraded order integers in range `[1, 7]`. Default: `{"KEY_A": 4}`. |
+| `standalone_vowels` | array | Yes | List of exactly 7 single UTF-8 characters representing standalone vowel forms `[1st, 2nd, 3rd, 4th, 5th, 6th, 7th]` order (`["አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"]`). |
+| `labialized` | object | No | Reserved dictionary for future labialized ("W" series) definitions. Validated if present. |
+| `layers` | object | Yes | Container object defining `"base"` and optional `"shift"` layer mappings. |
 
-- **Strict Validation**: Unknown top-level keys are rejected in v1.
+---
+
+## Vowel Lookup Tables
+
+### `vowels`
+Defines which physical keys function as vowels and which order they select:
+- `"KEY_A": 1` -> 1st order (*Ge'ez*)
+- `"KEY_U": 2` -> 2nd order (*Ka'eb*)
+- `"KEY_I": 3` -> 3rd order (*Sales*)
+- `"KEY_E": 5` -> 5th order (*Hames*)
+- `"KEY_O": 7` -> 7th order (*Sabe*)
+
+### `double_press`
+Defines which order is selected when a vowel key is pressed a second time within the wait time window:
+- `"KEY_A": 4` -> 4th order (*Rabe*). For example, `h` + `a` produces `ሀ` (1st form); pressing `a` again produces `ሃ` (4th form).
+
+### `standalone_vowels`
+A list of 7 single-character strings used when vowel keys are typed without a preceding consonant:
+1. `አ` (1st order, `a`)
+2. `ኡ` (2nd order, `u`)
+3. `ኢ` (3rd order, `i`)
+4. `ኣ` (4th order, `a` + `a`)
+5. `ኤ` (5th order, `e`)
+6. `እ` (6th order, `Shift+E`)
+7. `ኦ` (7th order, `o`)
+
+---
 
 ## Layers Specification
 
-| Layer | Type | Status | Description |
-| :--- | :--- | :--- | :--- |
-| `base` | object | Optional | Mappings applied when no modifiers are active. Missing layer implies no assignments. |
-| `shift` | object | Optional | Mappings applied when Shift modifier is active. Missing layer implies no assignments. |
+The `layers` object contains:
+- `base`: Mapping applied when no modifier key is active.
+- `shift`: Optional mapping applied when the Shift key is held.
 
-- Any layer name other than `"base"` or `"shift"` is rejected.
+Each key within a layer must be a valid Linux evdev key name from the allowed key set (e.g., `KEY_A` through `KEY_Z`, `KEY_0` through `KEY_9`, punctuation keys).
+
+### Allowed Entry Values:
+1. **Consonant Family (List of Strings)**:
+   - A JSON array containing exactly **7 single UTF-8 characters** representing forms 1 through 7 (`[1st, 2nd, 3rd, 4th, 5th, 6th, 7th]` orders).
+   - An optional 8th form is permitted by the schema validator for future labialized syllables.
+   - Example: `"KEY_H": ["ሀ", "ሁ", "ሂ", "ሃ", "ሄ", "ህ", "ሆ"]`
+2. **Direct Entry (Single Character String)**:
+   - A single Unicode code point string (length 1).
+   - Used for digits, Latin punctuation, and direct Ethiopic characters.
+   - Examples: `"KEY_1": "1"`, `"KEY_DOT": "።"`, `"KEY_SEMICOLON": "፤"`, `"KEY_E": "እ"` (on Shift layer).
+
+---
 
 ## Key Names (Linux evdev)
-Allowed keys for v1 mappings are strictly restricted to the following Linux evdev names:
+
+Allowed key names are restricted to standard Linux evdev identifiers:
 - Letters: `KEY_A` through `KEY_Z`
 - Digits: `KEY_0` through `KEY_9`
-- Punctuation / Symbols:
+- Punctuation & Symbols:
   - `KEY_MINUS`, `KEY_EQUAL`
   - `KEY_LEFTBRACE`, `KEY_RIGHTBRACE`
   - `KEY_BACKSLASH`
@@ -52,25 +128,30 @@ Allowed keys for v1 mappings are strictly restricted to the following Linux evde
   - `KEY_SPACE`
 
 ### Non-Mappable Keys
-The following keys are **NEVER** mappable and must always pass through untouched:
+The following keys are **never** mappable in layout files and pass through to the underlying application:
 - Modifiers: `Shift`, `Ctrl`, `Alt`, `Meta`/`Super`, `CapsLock`
 - Navigation & Editing: `Enter`, `Backspace`, `Tab`, `Esc`, arrow keys (`Up`, `Down`, `Left`, `Right`), `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `Delete`
 
-## Mapping Values
-- **Length**: Exactly one Unicode code point (string of length 1). Multi-character values are rejected in v1.
-- **Normalization**: Stored in Unicode Normalization Form C (NFC).
-- **Disallowed**: Control characters, Unicode surrogates, and whitespace-only strings.
+---
 
-## Validation & Warnings
-- **Duplicate Characters**: Mapping the identical output character to multiple keys within the same layer is treated as a **WARNING**, not a fatal error.
-- **Reporting**: Validation warnings are returned separately from validation errors so callers can display diagnostics without failing load operations.
+## Validation & Constraints
 
-## Security & Parsing Constraints
-- **File Size Limit**: Files larger than 1 MB (1,048,576 bytes) must be rejected prior to parsing to guard against denial-of-service from untrusted imports.
-- **Safe Parsing**: Files are parsed strictly as standard JSON. Files must never be evaluated, executed, or imported as code.
+1. **Character Validation**:
+   - All characters must be in Unicode Normalization Form C (NFC).
+   - Control characters, surrogates, and whitespace are rejected.
+2. **Duplicate Detection**:
+   - Assigning the same consonant family or character to multiple keys produces a non-blocking **warning**, not a fatal error.
+3. **File Size Limit**:
+   - Files larger than 1 MB (1,048,576 bytes) are rejected before parsing to prevent denial-of-service attacks.
+4. **Safe Parsing**:
+   - Files are parsed strictly as standard JSON with `json.load()`. No code or expressions are ever evaluated.
 
-## Runtime Modifier Handling
-- If `Ctrl`, `Alt`, or `Meta`/`Super` is held down, the engine passes the key through untouched to the underlying application, regardless of layout configuration.
+---
 
-## Open Questions
-- **IBus keycode-to-evdev translation on Wayland**: Translation between IBus key values/keycodes and Linux evdev key symbols must be empirically verified on Wayland during Phase 3; do not assume behavior matches X11 or matches raw scancodes.
+## Backward Compatibility with Schema Version 1
+
+GeezKey retains full backward compatibility for older layout files:
+- When a layout with `schema_version: 1` is encountered, the engine calls `convert_v1_to_v2()` in memory.
+- Existing single-character mappings are retained as direct entries under `layers.base` and `layers.shift`.
+- Standard default vowel tables and standalone vowel definitions are added in memory.
+- The layout file on disk is never modified.

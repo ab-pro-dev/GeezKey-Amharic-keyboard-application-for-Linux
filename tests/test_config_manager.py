@@ -19,7 +19,7 @@ def test_ensure_initialized_idempotent(tmp_path: Path):
     assert config_json.is_file()
 
     # Check content of default layout
-    bundled_path = Path(__file__).resolve().parent.parent / "src" / "geezkey" / "core" / "data" / "default_layout.json"
+    bundled_path = Path(__file__).resolve().parent.parent / "src" / "geezkey" / "core" / "data" / "default_layout_v2.json"
     bundled_data = json.loads(bundled_path.read_text(encoding="utf-8"))
     created_data = json.loads(default_json.read_text(encoding="utf-8"))
     assert created_data == bundled_data
@@ -41,7 +41,8 @@ def test_load_layout_missing_file_fallback(tmp_path: Path):
     assert isinstance(res, ValidationResult)
     assert res.ok is False
     assert any("not found" in err.lower() for err in res.errors)
-    assert layout["name"] == "Default (placeholder)"
+    assert "Default" in layout["name"]
+    assert layout.get("schema_version") == 2
 
 
 def test_load_layout_oversized_file_fallback(tmp_path: Path):
@@ -55,7 +56,8 @@ def test_load_layout_oversized_file_fallback(tmp_path: Path):
     layout, res = cfg.load_layout("huge")
     assert res.ok is False
     assert any("size" in err.lower() or "limit" in err.lower() for err in res.errors)
-    assert layout["name"] == "Default (placeholder)"
+    assert "Default" in layout["name"]
+    assert layout.get("schema_version") == 2
 
 
 def test_load_layout_malformed_json_fallback(tmp_path: Path):
@@ -68,7 +70,8 @@ def test_load_layout_malformed_json_fallback(tmp_path: Path):
     layout, res = cfg.load_layout("broken")
     assert res.ok is False
     assert any("parse" in err.lower() or "json" in err.lower() for err in res.errors)
-    assert layout["name"] == "Default (placeholder)"
+    assert "Default" in layout["name"]
+    assert layout.get("schema_version") == 2
 
 
 def test_load_layout_invalid_schema_fallback(tmp_path: Path):
@@ -81,7 +84,8 @@ def test_load_layout_invalid_schema_fallback(tmp_path: Path):
     layout, res = cfg.load_layout("invalid")
     assert res.ok is False
     assert any("schema_version" in err for err in res.errors)
-    assert layout["name"] == "Default (placeholder)"
+    assert "Default" in layout["name"]
+    assert layout.get("schema_version") == 2
 
 
 def test_last_known_good_fallback_ordering(tmp_path: Path):

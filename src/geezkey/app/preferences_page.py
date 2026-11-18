@@ -18,6 +18,10 @@ except (ValueError, ImportError):
 
 from gi.repository import Gtk
 
+from geezkey.core.compose_settings import (
+    DEFAULT_COMPOSE_TIMEOUT_MS,
+    clamp_timeout,
+)
 from geezkey.core.config_manager import ConfigManager
 from geezkey.services.autostart_service import (
     disable_autostart,
@@ -29,6 +33,7 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
     "theme": "system",
     "enable_osk": False,
     "launch_on_login": False,
+    "compose_timeout_ms": DEFAULT_COMPOSE_TIMEOUT_MS,
 }
 
 VALID_THEMES = ("system", "light", "dark")
@@ -67,6 +72,12 @@ def load_preferences(config_manager: ConfigManager) -> dict[str, Any]:
                                 DEFAULT_PREFERENCES["launch_on_login"],
                             )
                         ),
+                        "compose_timeout_ms": clamp_timeout(
+                            prefs.get(
+                                "compose_timeout_ms",
+                                DEFAULT_PREFERENCES["compose_timeout_ms"],
+                            )
+                        ),
                     }
     except Exception:
         pass
@@ -83,6 +94,8 @@ def save_preference(config_manager: ConfigManager, key: str, value: Any) -> None
         value = validate_theme_choice(value)
     elif key in ("enable_osk", "launch_on_login"):
         value = bool(value)
+    elif key == "compose_timeout_ms":
+        value = clamp_timeout(value)
 
     config_manager.ensure_initialized()
     data: dict[str, Any] = {}
@@ -103,8 +116,8 @@ def save_preference(config_manager: ConfigManager, key: str, value: Any) -> None
     prefs[key] = value
 
     try:
-        with open(config_manager.config_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        from geezkey.core.config_manager import write_private_json
+        write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
     except Exception:
         pass
 
@@ -182,6 +195,18 @@ if HAS_ADW:
             self.osk_row.set_active(prefs.get("enable_osk", False))
             self.osk_row.connect("notify::active", self._on_osk_changed)
             behavior_group.add(self.osk_row)
+
+            self.timeout_row = Adw.SpinRow.new_with_range(200, 5000, 100)
+            self.timeout_row.set_title("Vowel typing wait time")
+            self.timeout_row.set_subtitle(
+                "Wait time for vowel combinations (ms); applies when you click into a text field"
+            )
+            stored_timeout = prefs.get(
+                "compose_timeout_ms", DEFAULT_PREFERENCES["compose_timeout_ms"]
+            )
+            self.timeout_row.set_value(stored_timeout)
+            self.timeout_row.connect("notify::value", self._on_timeout_changed)
+            behavior_group.add(self.timeout_row)
             self.add(behavior_group)
 
             # 3. Startup Group
@@ -228,6 +253,12 @@ if HAS_ADW:
             row.set_subtitle("Start GeezKey automatically upon user login")
             save_preference(self.config_manager, "launch_on_login", active)
 
+        def _on_timeout_changed(self, row: Adw.SpinRow, _param: Any) -> None:
+            if self._loading:
+                return
+            val = clamp_timeout(int(row.get_value()))
+            save_preference(self.config_manager, "compose_timeout_ms", val)
+
 else:
 
     class PreferencesPage(Gtk.Box):
@@ -270,6 +301,16 @@ else:
             self.osk_switch.connect("notify::active", self._on_osk_changed)
             osk_box.append(self.osk_switch)
             self.append(osk_box)
+
+            # Vowel typing wait time
+            timeout_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            timeout_box.append(Gtk.Label(label="Vowel typing wait time:", halign=Gtk.Align.START))
+            stored_timeout = prefs.get(
+                "compose_timeout_ms", DEFAULT_PREFERENCES["compose_timeout_ms"]
+            )
+            self.timeout_label = Gtk.Label(label=f"{stored_timeout} ms", halign=Gtk.Align.START)
+            timeout_box.append(self.timeout_label)
+            self.append(timeout_box)
 
             # Launch on Login
             login_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)

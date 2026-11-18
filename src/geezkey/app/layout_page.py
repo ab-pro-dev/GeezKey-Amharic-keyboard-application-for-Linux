@@ -120,8 +120,14 @@ def build_keyboard_rows(layout: dict[str, Any] | None) -> list[list[dict[str, An
             if evdev_name is not None and evdev_name in ALLOWED_KEYS:
                 base_char = base_layer.get(evdev_name)
                 shift_char = shift_layer.get(evdev_name)
-                base_char = base_char if isinstance(base_char, str) else None
-                shift_char = shift_char if isinstance(shift_char, str) else None
+                if isinstance(base_char, list) and len(base_char) > 0 and isinstance(base_char[0], str):
+                    base_char = base_char[0]
+                elif not isinstance(base_char, str):
+                    base_char = None
+                if isinstance(shift_char, list) and len(shift_char) > 0 and isinstance(shift_char[0], str):
+                    shift_char = shift_char[0]
+                elif not isinstance(shift_char, str):
+                    shift_char = None
             else:
                 base_char = None
                 shift_char = None
@@ -189,6 +195,21 @@ class LayoutPage(Gtk.Box):
             self.config_manager.ensure_initialized()
             active_key = get_active_layout_key(self.config_manager)
             self.layout_data, _ = self.config_manager.load_layout(active_key)
+
+        self.is_v2 = (
+            isinstance(self.layout_data, dict)
+            and self.layout_data.get("schema_version") == 2
+        )
+        if not self.is_v2:
+            lbl = Gtk.Label(
+                label="This layout uses the old style and is no longer supported. Open Home and choose a vowel layout."
+            )
+            lbl.set_halign(Gtk.Align.CENTER)
+            lbl.set_valign(Gtk.Align.CENTER)
+            lbl.set_vexpand(True)
+            lbl.set_hexpand(True)
+            self.append(lbl)
+            return
 
         layout_name = self.layout_data.get("name", "Active Layout")
         layout_desc = self.layout_data.get(

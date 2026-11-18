@@ -25,6 +25,7 @@ from geezkey.core.layout_manager import (
     export_layout,
     get_active_layout,
     import_layout,
+    install_bundled_v2_layout,
     restore_default_layout,
     set_active_layout,
 )
@@ -116,6 +117,16 @@ def get_active_layout_key(config_manager: ConfigManager) -> str:
     return get_active_layout(config_manager)
 
 
+def get_layout_infos(config_manager: ConfigManager) -> list[dict[str, Any]]:
+    """Return layout descriptor list with name and schema_version."""
+    infos: list[dict[str, Any]] = []
+    for name in config_manager.list_layouts():
+        data, _ = config_manager.load_layout(name)
+        schema_ver = data.get("schema_version", 1) if isinstance(data, dict) else 1
+        infos.append({"name": name, "schema_version": schema_ver})
+    return infos
+
+
 def get_home_page_data(
     config_manager: ConfigManager,
     component_path: Path | None = None,
@@ -131,7 +142,10 @@ def get_home_page_data(
     active_key = get_active_layout_key(config_manager)
     layout_data, _ = config_manager.load_layout(active_key)
     active_name = layout_data.get("name", active_key)
-    available_layouts = config_manager.list_layouts()
+    layout_infos = get_layout_infos(config_manager)
+    available_layouts = [
+        info["name"] for info in layout_infos if info.get("schema_version") == 2
+    ]
 
     if component_path is not None:
         found_comp = component_path if component_path.is_file() else None
@@ -233,6 +247,7 @@ if HAS_ADW:
                 subtitle=data["active_layout_key"],
             )
             status_group.add(self.active_row)
+
             self.add(status_group)
 
             # 2. Available Layouts Group
@@ -339,7 +354,11 @@ if HAS_ADW:
             if hasattr(self, "active_row"):
                 self.active_row.set_subtitle(active_key)
 
-            available = self.config_manager.list_layouts()
+            available = [
+                info["name"]
+                for info in get_layout_infos(self.config_manager)
+                if info.get("schema_version") == 2
+            ]
             self._rebuild_layout_rows(available, active_key)
 
         def _on_set_active_clicked(self, name: str) -> None:
@@ -817,7 +836,11 @@ else:
             if hasattr(self, "active_label"):
                 self.active_label.set_text(f"Active Layout: {active_key}")
 
-            available = self.config_manager.list_layouts()
+            available = [
+                info["name"]
+                for info in get_layout_infos(self.config_manager)
+                if info.get("schema_version") == 2
+            ]
             self._rebuild_layout_rows(available, active_key)
 
         def _on_set_active_clicked(self, name: str) -> None:

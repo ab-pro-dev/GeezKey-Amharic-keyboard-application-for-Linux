@@ -40,14 +40,13 @@ if HAS_ADW:
         def __init__(self, application: Adw.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
-            self.set_default_size(840, 620)
+            self.set_default_size(1100, 780)
 
             toolbar_view = Adw.ToolbarView()
             header = Adw.HeaderBar()
 
             stack = Adw.ViewStack()
-            config_dir = Path.home() / ".config" / "geezkey"
-            config_manager = ConfigManager(config_dir)
+            config_manager = ConfigManager()
 
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))
@@ -167,14 +166,13 @@ else:
         def __init__(self, application: Gtk.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
-            self.set_default_size(840, 620)
+            self.set_default_size(1100, 780)
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             header = Gtk.HeaderBar()
 
             stack = Gtk.Stack()
-            config_dir = Path.home() / ".config" / "geezkey"
-            config_manager = ConfigManager(config_dir)
+            config_manager = ConfigManager()
 
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))

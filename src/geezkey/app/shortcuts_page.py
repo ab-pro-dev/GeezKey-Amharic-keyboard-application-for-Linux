@@ -117,8 +117,8 @@ def save_shortcut_backup(
     backups[f"{schema} {key}"] = value
 
     try:
-        with open(config_manager.config_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        from geezkey.core.config_manager import write_private_json
+        write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
     except Exception:
         pass
 
@@ -138,8 +138,8 @@ def clear_shortcut_backup(
                 backup_key = f"{schema} {key}"
                 if backup_key in backups:
                     del backups[backup_key]
-                    with open(config_manager.config_file, "w", encoding="utf-8") as f:
-                        json.dump(data, f, indent=2)
+                    from geezkey.core.config_manager import write_private_json
+                    write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
     except Exception:
         pass
 

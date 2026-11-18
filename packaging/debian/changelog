@@ -1,3 +1,20 @@
+geezkey (1.1.0~rc1-1) UNRELEASED; urgency=low
+
+  * Release candidate 1.1.0~rc1.
+  * Natural vowel-combination typing with a configurable wait time
+    (default 1500 ms).
+  * Visual Key Assignments editor for v2 layouts with 7-form family buttons.
+  * Letter-picker dialog with search by Latin sound name and punctuation
+    chooser.
+  * Automatic one-time migration from 1.0.0~rc1 layouts with configuration
+    backup.
+  * Private file and folder permissions (0700 directories, 0600 files and
+    backups).
+  * Headless GTK 4 / Libadwaita UI and application smoke test suite.
+  * Tidy obsolete preference keys on startup.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Tue, 17 Nov 2026 13:45:00 +0300
+
 geezkey (1.0.0~rc1-1) UNRELEASED; urgency=low
 
   * Initial release.
