@@ -107,38 +107,7 @@ if HAS_ADW:
             self.preferences_page = PreferencesPage(config_manager=config_manager)
             self.about_page = AboutPage()
 
-            stack.add_titled_with_icon(
-                self.home_page, "home", "Home", "user-home-symbolic"
-            )
-            stack.add_titled_with_icon(
-                self.layout_page, "layout", "Keyboard Layout", "input-keyboard-symbolic"
-            )
-            stack.add_titled_with_icon(
-                self.assignments_page,
-                "assignments",
-                "Key Assignments",
-                "accessories-character-map-symbolic",
-            )
-            stack.add_titled_with_icon(
-                self.shortcuts_page,
-                "shortcuts",
-                "Shortcuts",
-                "preferences-desktop-keyboard-shortcuts-symbolic",
-            )
-            stack.add_titled_with_icon(
-                self.preferences_page,
-                "preferences",
-                "Preferences",
-                "preferences-system-symbolic",
-            )
-            stack.add_titled_with_icon(
-                self.about_page,
-                "about",
-                "About",
-                "help-about-symbolic",
-            )
-
-            page_titles: dict[str, str] = {
+            self.page_full_titles: dict[str, str] = {
                 "home": "Home",
                 "layout": "Keyboard Layout",
                 "assignments": "Key Assignments",
@@ -146,6 +115,49 @@ if HAS_ADW:
                 "preferences": "Preferences",
                 "about": "About",
             }
+
+            self.page_short_titles: dict[str, str] = {
+                "home": "Home",
+                "layout": "Layout",
+                "assignments": "Keys",
+                "shortcuts": "Shortcuts",
+                "preferences": "Prefs",
+                "about": "About",
+            }
+
+            self._stack_pages = {}
+            self._stack_pages["home"] = stack.add_titled_with_icon(
+                self.home_page, "home", "Home", "user-home-symbolic"
+            )
+            self._stack_pages["layout"] = stack.add_titled_with_icon(
+                self.layout_page, "layout", "Keyboard Layout", "input-keyboard-symbolic"
+            )
+            self._stack_pages["assignments"] = stack.add_titled_with_icon(
+                self.assignments_page,
+                "assignments",
+                "Key Assignments",
+                "accessories-character-map-symbolic",
+            )
+            self._stack_pages["shortcuts"] = stack.add_titled_with_icon(
+                self.shortcuts_page,
+                "shortcuts",
+                "Shortcuts",
+                "preferences-desktop-keyboard-shortcuts-symbolic",
+            )
+            self._stack_pages["preferences"] = stack.add_titled_with_icon(
+                self.preferences_page,
+                "preferences",
+                "Preferences",
+                "preferences-system-symbolic",
+            )
+            self._stack_pages["about"] = stack.add_titled_with_icon(
+                self.about_page,
+                "about",
+                "About",
+                "help-about-symbolic",
+            )
+
+            page_titles = self.page_full_titles
 
             self.switcher_title = Adw.ViewSwitcherTitle(stack=stack)
             self.switcher_title.set_property("title", "Home")
@@ -158,6 +170,38 @@ if HAS_ADW:
                 "reveal",
                 GObject.BindingFlags.SYNC_CREATE,
             )
+
+            def _update_nav_titles(w: int) -> None:
+                if not hasattr(self, "switcher_bar") or not hasattr(self, "_stack_pages"):
+                    return
+                # Attach tooltips to bottom bar switcher buttons
+                def find_buttons(widget: Gtk.Widget) -> list[Gtk.Widget]:
+                    btns = []
+                    if "ViewSwitcherButton" in type(widget).__name__:
+                        btns.append(widget)
+                    c = widget.get_first_child()
+                    while c:
+                        btns.extend(find_buttons(c))
+                        c = c.get_next_sibling()
+                    return btns
+
+                btns = find_buttons(self.switcher_bar)
+                order = ["home", "layout", "assignments", "shortcuts", "preferences", "about"]
+                for btn, k in zip(btns, order):
+                    btn.set_tooltip_text(self.page_full_titles.get(k, ""))
+
+                if w < 480:
+                    for k, page in self._stack_pages.items():
+                        page.set_title("")
+                    self.switcher_bar.add_css_class("icon-only")
+                elif w < 900:
+                    for k, page in self._stack_pages.items():
+                        page.set_title(self.page_short_titles.get(k, ""))
+                    self.switcher_bar.remove_css_class("icon-only")
+                else:
+                    for k, page in self._stack_pages.items():
+                        page.set_title(self.page_full_titles.get(k, ""))
+                    self.switcher_bar.remove_css_class("icon-only")
 
             self._previous_page = self.home_page
             self._switching = False
@@ -236,7 +280,8 @@ if HAS_ADW:
             def _on_window_resized(*_: Any) -> None:
                 w = self.get_width()
                 if w <= 0:
-                    return
+                    w = self.get_default_size()[0]
+                _update_nav_titles(w)
                 if hasattr(self.home_page, "set_narrow_mode"):
                     self.home_page.set_narrow_mode(w < 640)
                 if hasattr(self.assignments_page, "set_narrow_mode"):
@@ -246,7 +291,15 @@ if HAS_ADW:
                 if hasattr(self.assignments_page, "set_available_width"):
                     self.assignments_page.set_available_width(w)
 
+            def _on_realize(*_: Any) -> None:
+                surface = self.get_surface()
+                if surface is not None:
+                    surface.connect("notify::width", _on_window_resized)
+                _on_window_resized()
+
+            self.connect("realize", _on_realize)
             self.connect("notify::default-width", _on_window_resized)
+            _on_window_resized()
 
         def _update_theme_class(self) -> None:
             """Synchronize 'dark' and 'light' CSS classes with current active color scheme."""

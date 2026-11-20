@@ -109,6 +109,74 @@ def get_active_layout_key(config_manager: ConfigManager) -> str:
     return "default"
 
 
+def get_v2_key_shortcuts(
+    layout_data: dict[str, Any] | None, evdev_name: str, key_label: str
+) -> list[str]:
+    """Return the 7 typing shortcut strings for the given evdev key.
+
+    e.g. for KEY_B ('B'): ['b+a', 'b+u', 'b+i', 'b+a+a', 'b+e', 'b', 'b+o']
+    """
+    c_key = (
+        key_label.lower()
+        if key_label
+        else (evdev_name[4:].lower() if evdev_name.startswith("KEY_") else evdev_name.lower())
+    )
+    if not isinstance(layout_data, dict):
+        return [
+            f"{c_key}+a",
+            f"{c_key}+u",
+            f"{c_key}+i",
+            f"{c_key}+a+a",
+            f"{c_key}+e",
+            f"{c_key}",
+            f"{c_key}+o",
+        ]
+
+    vowels = layout_data.get("vowels", {})
+    double_press = layout_data.get("double_press", {})
+
+    form_to_vowel: dict[int, str] = {}
+    if isinstance(vowels, dict):
+        for k, v in vowels.items():
+            if isinstance(k, str) and isinstance(v, int):
+                char = k[4:].lower() if k.startswith("KEY_") else k.lower()
+                form_to_vowel[v] = char
+
+    form_to_double: dict[int, str] = {}
+    if isinstance(double_press, dict):
+        for k, v in double_press.items():
+            if isinstance(k, str) and isinstance(v, int):
+                char = k[4:].lower() if k.startswith("KEY_") else k.lower()
+                form_to_double[v] = char
+
+    v1 = form_to_vowel.get(1, "a")
+    combo_1 = f"{c_key}+{v1}"
+
+    v2 = form_to_vowel.get(2, "u")
+    combo_2 = f"{c_key}+{v2}"
+
+    v3 = form_to_vowel.get(3, "i")
+    combo_3 = f"{c_key}+{v3}"
+
+    if 4 in form_to_double:
+        d4 = form_to_double[4]
+        combo_4 = f"{c_key}+{d4}+{d4}"
+    elif 4 in form_to_vowel:
+        combo_4 = f"{c_key}+{form_to_vowel[4]}"
+    else:
+        combo_4 = f"{c_key}+a+a"
+
+    v5 = form_to_vowel.get(5, "e")
+    combo_5 = f"{c_key}+{v5}"
+
+    combo_6 = f"{c_key}"
+
+    v7 = form_to_vowel.get(7, "o")
+    combo_7 = f"{c_key}+{v7}"
+
+    return [combo_1, combo_2, combo_3, combo_4, combo_5, combo_6, combo_7]
+
+
 class AssignmentsPage(Gtk.Box):
     """Key assignments page with visual clickable keyboard and in-memory editing."""
 
@@ -135,15 +203,23 @@ class AssignmentsPage(Gtk.Box):
         self._current_unit_width: int = 38
         self._key_buttons: list[tuple[Gtk.Button, float]] = []
 
+        self.connect("map", self._on_map)
         self._load_session_and_build()
+
+    def _on_map(self, *_: Any) -> None:
+        root = self.get_root()
+        if root and hasattr(root, "get_width"):
+            w = root.get_width()
+            if w > 0:
+                self.set_available_width(w)
 
     def set_available_width(self, width: int) -> None:
         """Scale keyboard keys according to available window width."""
         clamp_w = min(width - 24, 960 - 24) if width > 24 else 336
-        unit = max(28, min(56, int((clamp_w - 60) / 15.0)))
+        unit = max(28, min(56, int((clamp_w - 56) / 15.0)))
         if unit != self._current_unit_width:
             self._current_unit_width = unit
-            key_h = max(32, min(48, int(unit * 0.95)))
+            key_h = max(32, min(52, int(unit * 0.95)))
             for btn, mult in self._key_buttons:
                 btn.set_size_request(int(unit * mult), key_h)
 
@@ -251,6 +327,7 @@ class AssignmentsPage(Gtk.Box):
         self.v2_scrolled.set_vexpand(True)
         self.v2_scrolled.set_hexpand(True)
         self.v2_scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.v2_scrolled.set_min_content_width(320)
 
         content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         content_box.set_margin_top(4)
@@ -269,7 +346,7 @@ class AssignmentsPage(Gtk.Box):
         title_box.append(title_label)
 
         sub_label = Gtk.Label(
-            label=f"Editing: {layout_name} ({self.layout_key}) — Vowel Mode",
+            label=f"Layout: {layout_name} · Vowel mode",
             halign=Gtk.Align.START,
         )
         sub_label.add_css_class("dim-label")
@@ -280,23 +357,24 @@ class AssignmentsPage(Gtk.Box):
 
         self.btn_flow = Gtk.FlowBox()
         self.btn_flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.btn_flow.set_max_children_per_line(3)
+        self.btn_flow.set_max_children_per_line(4)
         self.btn_flow.set_min_children_per_line(1)
         self.btn_flow.set_column_spacing(6)
         self.btn_flow.set_row_spacing(6)
         self.btn_flow.set_halign(Gtk.Align.END)
         self.btn_flow.set_valign(Gtk.Align.CENTER)
 
+        # Unsaved changes indicator
+        self.unsaved_indicator = Gtk.Label(label="● Unsaved changes")
+        self.unsaved_indicator.add_css_class("unsaved-indicator")
+        self.unsaved_indicator.set_visible(self.v2_session.is_dirty)
+        self.btn_flow.append(self.unsaved_indicator)
+
         # Discard button (sensitive only when session is dirty)
-        self.btn_discard = Gtk.Button(label="Discard Changes")
+        self.btn_discard = Gtk.Button(label="Discard changes")
         self.btn_discard.set_sensitive(self.v2_session.is_dirty)
         self.btn_discard.connect("clicked", lambda _: self.discard_changes())
         self.btn_flow.append(self.btn_discard)
-
-        # Reset all to default button
-        self.btn_reset_all = Gtk.Button(label="Reset all to default")
-        self.btn_reset_all.connect("clicked", lambda _: self._on_v2_reset_all_clicked())
-        self.btn_flow.append(self.btn_reset_all)
 
         # Save button (sensitive only when session is dirty)
         self.btn_save = Gtk.Button(label="Save")
@@ -305,17 +383,52 @@ class AssignmentsPage(Gtk.Box):
         self.btn_save.connect("clicked", lambda _: self._on_v2_save_clicked())
         self.btn_flow.append(self.btn_save)
 
+        # "..." menu button with "Reset all to default"
+        popover = Gtk.Popover()
+        pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        pop_box.set_margin_top(6)
+        pop_box.set_margin_bottom(6)
+        pop_box.set_margin_start(6)
+        pop_box.set_margin_end(6)
+        self.btn_reset_all = Gtk.Button(label="Reset all to default")
+        self.btn_reset_all.add_css_class("flat")
+
+        def _on_reset_menu_clicked(_: Any) -> None:
+            popover.popdown()
+            self._on_v2_reset_all_clicked()
+
+        self.btn_reset_all.connect("clicked", _on_reset_menu_clicked)
+        pop_box.append(self.btn_reset_all)
+        popover.set_child(pop_box)
+
+        self.btn_menu = Gtk.MenuButton()
+        self.btn_menu.set_icon_name("view-more-symbolic")
+        self.btn_menu.set_tooltip_text("More actions")
+        self.btn_menu.set_popover(popover)
+        self.btn_flow.append(self.btn_menu)
+
         self.header_box.append(self.btn_flow)
         content_box.append(self.header_box)
 
-        # 2. Vowel note banner
+        # 2. Vowel note banner (Info Card)
+        vowel_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        vowel_card.add_css_class("info-card")
+        vowel_card.set_margin_top(2)
+        vowel_card.set_margin_bottom(2)
+
+        info_icon = Gtk.Image.new_from_icon_name("dialog-information-symbolic")
+        info_icon.set_pixel_size(18)
+        info_icon.add_css_class("dim-label")
+        vowel_card.append(info_icon)
+
         vowel_note = Gtk.Label(
-            label="Note: Vowel keys (A, U, I, E, O) are fixed for vowel-combination typing and not editable in this version.",
+            label="Vowel keys (A, U, I, E, O) are fixed in vowel mode.",
             halign=Gtk.Align.START,
         )
-        vowel_note.add_css_class("dim-label")
+        vowel_note.add_css_class("info-card-text")
         vowel_note.set_wrap(True)
-        content_box.append(vowel_note)
+        vowel_card.append(vowel_note)
+        content_box.append(vowel_card)
 
         # 3. Duplicate warning banner
         self.dup_warning_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
@@ -363,11 +476,41 @@ class AssignmentsPage(Gtk.Box):
         layer_box.append(toggle_box)
         content_box.append(layer_box)
 
+        # One-line legend under Layer switcher
+        legend_box = Gtk.FlowBox()
+        legend_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        legend_box.set_max_children_per_line(4)
+        legend_box.set_min_children_per_line(2)
+        legend_box.set_column_spacing(12)
+        legend_box.set_row_spacing(4)
+        legend_box.set_halign(Gtk.Align.CENTER)
+        legend_box.set_margin_top(4)
+        legend_box.set_margin_bottom(2)
+        legend_box.add_css_class("key-legend")
+
+        def make_legend_item(css_class: str, label_text: str) -> Gtk.Box:
+            item = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            item.set_valign(Gtk.Align.CENTER)
+            swatch = Gtk.Box()
+            swatch.add_css_class("legend-swatch")
+            swatch.add_css_class(css_class)
+            lbl = Gtk.Label(label=label_text)
+            item.append(swatch)
+            item.append(lbl)
+            return item
+
+        legend_box.append(make_legend_item("key-assigned", "Assigned"))
+        legend_box.append(make_legend_item("key-empty", "Empty"))
+        legend_box.append(make_legend_item("key-fixed", "Fixed vowel"))
+        legend_box.append(make_legend_item("key-modifier", "Not assignable"))
+        content_box.append(legend_box)
+
         # 6. Visual keyboard inside horizontal scroll container
         self.chart_scroller = Gtk.ScrolledWindow()
         self.chart_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         self.chart_scroller.set_propagate_natural_width(False)
         self.chart_scroller.set_propagate_natural_height(True)
+        self.chart_scroller.set_min_content_width(200)
         self.chart_scroller.set_hexpand(True)
 
         self.kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -406,38 +549,89 @@ class AssignmentsPage(Gtk.Box):
         panel_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         panel_box.set_margin_top(4)
 
-        self.v2_placeholder = Gtk.Label(
-            label="Click any key on the keyboard above to assign or edit its Ethiopic family or character.",
+        # 1. Placeholder state (no key selected)
+        self.v2_placeholder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.v2_placeholder.add_css_class("editor-card")
+        self.v2_placeholder.set_valign(Gtk.Align.CENTER)
+        self.v2_placeholder.set_halign(Gtk.Align.FILL)
+        self.v2_placeholder.set_vexpand(True)
+
+        ph_icon = Gtk.Image.new_from_icon_name("accessories-character-map-symbolic")
+        ph_icon.set_pixel_size(28)
+        ph_icon.add_css_class("dim-label")
+        self.v2_placeholder.append(ph_icon)
+
+        ph_lbl = Gtk.Label(
+            label="Pick a key above to give it an Ethiopic letter or family.",
             halign=Gtk.Align.CENTER,
-            valign=Gtk.Align.CENTER,
-            vexpand=True,
-            visible=True,
         )
-        self.v2_placeholder.add_css_class("dim-label")
-        self.v2_placeholder.set_wrap(True)
+        ph_lbl.add_css_class("dim-label")
+        ph_lbl.set_wrap(True)
+        self.v2_placeholder.append(ph_lbl)
         panel_box.append(self.v2_placeholder)
 
-        self.v2_editor_container = Gtk.Box(
+        # 2. Fixed vowel key info state
+        self.v2_fixed_container = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False
         )
+        self.v2_fixed_container.add_css_class("editor-card")
 
-        self.v2_key_title = Gtk.Label(label="Selected Key", halign=Gtk.Align.START)
+        fixed_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.v2_fixed_title = Gtk.Label(label="Key", halign=Gtk.Align.START)
+        self.v2_fixed_title.add_css_class("title-3")
+        fixed_header.append(self.v2_fixed_title)
+
+        self.v2_fixed_badge = Gtk.Label(label="Normal layer")
+        self.v2_fixed_badge.add_css_class("layer-badge")
+        fixed_header.append(self.v2_fixed_badge)
+        self.v2_fixed_container.append(fixed_header)
+
+        fixed_sub = Gtk.Label(label="Fixed in vowel mode", halign=Gtk.Align.START)
+        fixed_sub.add_css_class("dim-label")
+        self.v2_fixed_container.append(fixed_sub)
+
+        fixed_desc = Gtk.Label(
+            label="Vowel keys (A, U, I, E, O) are fixed for vowel-combination typing and cannot be edited in this version.",
+            halign=Gtk.Align.START,
+        )
+        fixed_desc.add_css_class("dim-label")
+        fixed_desc.set_wrap(True)
+        self.v2_fixed_container.append(fixed_desc)
+        panel_box.append(self.v2_fixed_container)
+
+        # 3. Editable key editor state
+        self.v2_editor_container = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=10, visible=False
+        )
+        self.v2_editor_container.add_css_class("editor-card")
+
+        editor_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.v2_key_title = Gtk.Label(label="Key", halign=Gtk.Align.START)
         self.v2_key_title.add_css_class("title-3")
-        self.v2_key_title.set_wrap(True)
-        self.v2_editor_container.append(self.v2_key_title)
+        editor_header.append(self.v2_key_title)
 
-        self.v2_key_subtitle = Gtk.Label(label="", halign=Gtk.Align.START)
-        self.v2_key_subtitle.add_css_class("dim-label")
-        self.v2_key_subtitle.set_wrap(True)
-        self.v2_editor_container.append(self.v2_key_subtitle)
+        self.v2_layer_badge = Gtk.Label(label="Normal layer")
+        self.v2_layer_badge.add_css_class("layer-badge")
+        editor_header.append(self.v2_layer_badge)
+        self.v2_editor_container.append(editor_header)
+
+        # Subtitle box
+        self.v2_subtitle_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.v2_subtitle_prefix = Gtk.Label(label="Family: ", halign=Gtk.Align.START)
+        self.v2_subtitle_prefix.add_css_class("dim-label")
+        self.v2_subtitle_char = Gtk.Label(label="", halign=Gtk.Align.START)
+        self.v2_subtitle_char.add_css_class("ethiopic")
+        self.v2_subtitle_box.append(self.v2_subtitle_prefix)
+        self.v2_subtitle_box.append(self.v2_subtitle_char)
+        self.v2_editor_container.append(self.v2_subtitle_box)
 
         # Family 7 forms row
         self.v2_forms_box = Gtk.FlowBox()
         self.v2_forms_box.set_selection_mode(Gtk.SelectionMode.NONE)
         self.v2_forms_box.set_max_children_per_line(7)
         self.v2_forms_box.set_min_children_per_line(1)
-        self.v2_forms_box.set_column_spacing(4)
-        self.v2_forms_box.set_row_spacing(4)
+        self.v2_forms_box.set_column_spacing(8)
+        self.v2_forms_box.set_row_spacing(8)
         self.v2_forms_box.set_halign(Gtk.Align.START)
         self.v2_editor_container.append(self.v2_forms_box)
 
@@ -457,9 +651,9 @@ class AssignmentsPage(Gtk.Box):
         self.v2_actions_box.set_row_spacing(8)
         self.v2_actions_box.set_halign(Gtk.Align.START)
 
-        # "Replace whole family" button
-        self.btn_replace_family = Gtk.Button(label="Replace whole family")
-        self.btn_replace_family.add_css_class("accent")
+        # "Replace whole family..." button (indigo)
+        self.btn_replace_family = Gtk.Button(label="Replace whole family...")
+        self.btn_replace_family.add_css_class("suggested-action")
         self.btn_replace_family.connect("clicked", lambda _: self._on_v2_open_family_picker())
         self.v2_actions_box.append(self.btn_replace_family)
 
@@ -468,17 +662,28 @@ class AssignmentsPage(Gtk.Box):
         self.btn_change_direct.connect("clicked", lambda _: self._on_v2_open_direct_picker())
         self.v2_actions_box.append(self.btn_change_direct)
 
-        # "Clear key" button
+        # "Clear key" button (red text)
         self.btn_clear_key = Gtk.Button(label="Clear key")
+        self.btn_clear_key.add_css_class("destructive-text")
         self.btn_clear_key.connect("clicked", lambda _: self._on_v2_clear_key_clicked())
         self.v2_actions_box.append(self.btn_clear_key)
 
-        # "Reset key to default" button
+        # "Reset key to default" button (plain)
         self.btn_reset_key = Gtk.Button(label="Reset key to default")
         self.btn_reset_key.connect("clicked", lambda _: self._on_v2_reset_key_clicked())
         self.v2_actions_box.append(self.btn_reset_key)
 
         self.v2_editor_container.append(self.v2_actions_box)
+
+        # Muted line: "Changes are saved when you press Save."
+        save_hint = Gtk.Label(
+            label="Changes are saved when you press Save.",
+            halign=Gtk.Align.START,
+        )
+        save_hint.add_css_class("dim-label")
+        save_hint.set_wrap(True)
+        self.v2_editor_container.append(save_hint)
+
         panel_box.append(self.v2_editor_container)
         return panel_box
 
@@ -507,26 +712,20 @@ class AssignmentsPage(Gtk.Box):
         btn.add_css_class("keyboard-key")
         btn.set_can_focus(False)
 
-        if evdev_name and evdev_name in ALLOWED_KEYS:
-            btn.set_sensitive(True)
-            btn.connect("clicked", lambda _, k=evdev_name, l=label: self._v2_on_key_clicked(k, l))
-        else:
-            btn.set_sensitive(False)
-
         # Multiplier per key type
         mult = 1.0
         if label == "Space":
-            mult = 4.8
+            mult = 5.0
         elif label in ("Backspace", "Enter", "Shift"):
-            mult = 1.6
+            mult = 1.8
         elif label in ("Tab", "Caps"):
-            mult = 1.35
+            mult = 1.4
         elif label in ("Ctrl", "Alt", "Super"):
-            mult = 1.15
+            mult = 1.2
         else:
             mult = 1.0
 
-        key_h = max(32, min(48, int(self._current_unit_width * 0.95)))
+        key_h = max(32, min(52, int(self._current_unit_width * 0.95)))
         btn.set_size_request(int(self._current_unit_width * mult), key_h)
         self._key_buttons.append((btn, mult))
 
@@ -540,23 +739,40 @@ class AssignmentsPage(Gtk.Box):
         content.append(lbl_latin)
 
         lbl_amharic = Gtk.Label()
-        lbl_amharic.add_css_class("ethiopic")
-        char_val = ""
-        if evdev_name:
+        content.append(lbl_amharic)
+
+        if not evdev_name or evdev_name not in ALLOWED_KEYS:
+            btn.add_css_class("key-modifier")
+            btn.set_sensitive(False)
+            btn.set_tooltip_text(label)
+        elif not self.v2_session.is_editable_key(evdev_name):
+            btn.add_css_class("key-fixed")
+            btn.set_sensitive(True)
+            btn.connect("clicked", lambda _, k=evdev_name, l=label: self._v2_on_key_clicked(k, l))
+            btn.set_tooltip_text(f"{label} - Fixed in vowel mode")
+            lbl_amharic.set_text("vowel")
+            lbl_amharic.add_css_class("key-fixed-tag")
+            lbl_amharic.add_css_class("dim-label")
+        else:
+            btn.set_sensitive(True)
+            btn.connect("clicked", lambda _, k=evdev_name, l=label: self._v2_on_key_clicked(k, l))
+            lbl_amharic.add_css_class("ethiopic")
+
             entry = self.v2_session.get_entry(self._current_layer, evdev_name)
+            char_val = ""
             if isinstance(entry, list) and entry:
                 char_val = entry[0]
             elif isinstance(entry, str):
                 char_val = entry
 
-        if char_val:
-            lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
-        else:
-            lbl_amharic.set_text(" ")
-        content.append(lbl_amharic)
-
-        if evdev_name and not self.v2_session.is_editable_key(evdev_name):
-            btn.add_css_class("flat")
+            if char_val:
+                btn.add_css_class("key-assigned")
+                lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
+                btn.set_tooltip_text(f"{label} - {char_val}")
+            else:
+                btn.add_css_class("key-empty")
+                lbl_amharic.set_text(" ")
+                btn.set_tooltip_text(f"{label} - empty")
 
         btn.set_child(content)
         return btn, lbl_latin, lbl_amharic
@@ -565,9 +781,9 @@ class AssignmentsPage(Gtk.Box):
         """Highlight the currently selected key on the visual keyboard."""
         for evdev_name, (btn, _, _) in self._key_button_map.items():
             if selected_evdev and evdev_name == selected_evdev:
-                btn.add_css_class("suggested-action")
+                btn.add_css_class("key-selected")
             else:
-                btn.remove_css_class("suggested-action")
+                btn.remove_css_class("key-selected")
 
     def _scroll_edit_panel_into_view(self) -> None:
         """Ensure the edit panel is scrolled into view on smaller displays."""
@@ -593,65 +809,79 @@ class AssignmentsPage(Gtk.Box):
         self, evdev_name: str, label: str | None = None
     ) -> None:
         self.v2_placeholder.set_visible(False)
-        self.v2_editor_container.set_visible(True)
+        self.v2_fixed_container.set_visible(False)
+        self.v2_editor_container.set_visible(False)
 
         while child := self.v2_forms_box.get_first_child():
             self.v2_forms_box.remove(child)
 
+        short_lbl = label or KEY_LABEL_MAP.get(evdev_name, evdev_name.replace("KEY_", ""))
+        layer_badge_text = "Normal layer" if self._current_layer == "base" else "Shift layer"
+
         is_editable = self.v2_session.is_editable_key(evdev_name)
         if not is_editable:
-            short_lbl = label or KEY_LABEL_MAP.get(evdev_name, evdev_name)
-            self.v2_key_title.set_text(f"{short_lbl} ({evdev_name}) - Fixed Vowel Key")
-            self.v2_key_subtitle.set_text(
-                "This key is fixed for vowel typing and cannot be edited in this version."
-            )
-            self.v2_forms_box.set_visible(False)
-            self.v2_direct_lbl.set_visible(False)
-            self.v2_actions_box.set_visible(False)
+            self.v2_fixed_title.set_text(f"Key {short_lbl}")
+            self.v2_fixed_badge.set_text(layer_badge_text)
+            self.v2_fixed_container.set_visible(True)
             return
 
-        self.v2_actions_box.set_visible(True)
+        self.v2_editor_container.set_visible(True)
+        self.v2_key_title.set_text(f"Key {short_lbl}")
+        self.v2_layer_badge.set_text(layer_badge_text)
+
         entry = self.v2_session.get_entry(self._current_layer, evdev_name)
         panel_state = decide_panel_state(self._current_layer, evdev_name, entry, label)
 
-        self.v2_key_title.set_text(panel_state.title)
-
         if panel_state.entry_type == "family":
-            self.v2_key_subtitle.set_text(f"Ethiopic Syllable Family: {entry[0]}")
+            self.v2_subtitle_prefix.set_text("Family: ")
+            self.v2_subtitle_char.set_text(entry[0])
+            self.v2_subtitle_char.set_visible(True)
             self.v2_direct_lbl.set_visible(False)
             self.v2_forms_box.set_visible(True)
 
-            for idx, ch in enumerate(entry[:7], start=1):
+            shortcuts = get_v2_key_shortcuts(
+                self.v2_session.to_layout_dict(), evdev_name, short_lbl
+            )
+
+            for idx, ch in enumerate(entry[:7]):
                 btn = Gtk.Button()
-                btn.set_size_request(42, 42)
+                btn.add_css_class("form-tile")
                 btn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 btn_box.set_valign(Gtk.Align.CENTER)
-                lbl_i = Gtk.Label(label=str(idx))
-                lbl_i.add_css_class("dim-label")
+                btn_box.set_halign(Gtk.Align.CENTER)
+
+                sc_text = shortcuts[idx] if idx < len(shortcuts) else f"form {idx+1}"
+                lbl_sc = Gtk.Label(label=sc_text)
+                lbl_sc.add_css_class("form-shortcut")
+
                 lbl_c = Gtk.Label(label=ch)
                 lbl_c.add_css_class("title-3")
                 lbl_c.add_css_class("ethiopic")
-                btn_box.append(lbl_i)
+
+                btn_box.append(lbl_sc)
                 btn_box.append(lbl_c)
                 btn.set_child(btn_box)
+
+                form_idx = idx + 1
                 btn.connect(
                     "clicked",
-                    lambda _, form_idx=idx: self._on_v2_open_single_letter_picker(
-                        evdev_name, form_idx, entry
+                    lambda _, fi=form_idx: self._on_v2_open_single_letter_picker(
+                        evdev_name, fi, entry
                     ),
                 )
                 self.v2_forms_box.append(btn)
 
-            self.btn_replace_family.set_label("Replace whole family")
+            self.btn_replace_family.set_label("Replace whole family...")
             self._set_action_btn_visible(self.btn_replace_family, True)
             self._set_action_btn_visible(self.btn_change_direct, False)
             self._set_action_btn_visible(self.btn_clear_key, True)
             self._set_action_btn_visible(self.btn_reset_key, True)
 
         elif panel_state.entry_type == "direct":
-            self.v2_key_subtitle.set_text("Direct Character Mapping")
-            self.v2_direct_lbl.set_text(f"Direct Character: {entry}")
-            self.v2_direct_lbl.set_visible(True)
+            self.v2_subtitle_prefix.set_text("Direct character: ")
+            self.v2_subtitle_char.set_text(entry)
+            self.v2_subtitle_char.set_visible(True)
+            self.v2_direct_lbl.set_visible(False)
             self.v2_forms_box.set_visible(False)
 
             self._set_action_btn_visible(self.btn_replace_family, False)
@@ -661,7 +891,9 @@ class AssignmentsPage(Gtk.Box):
             self._set_action_btn_visible(self.btn_reset_key, True)
 
         else:
-            self.v2_key_subtitle.set_text("(Unassigned key on this layer)")
+            self.v2_subtitle_prefix.set_text("No assignment")
+            self.v2_subtitle_char.set_text("")
+            self.v2_subtitle_char.set_visible(False)
             self.v2_direct_lbl.set_visible(False)
             self.v2_forms_box.set_visible(False)
 
@@ -848,7 +1080,35 @@ class AssignmentsPage(Gtk.Box):
             self._show_banner(f"Failed to save layout: {err_str}", is_error=True)
 
     def _v2_refresh_keyboard_view(self) -> None:
-        for evdev_name, (_, _, lbl_amharic) in self._key_button_map.items():
+        for evdev_name, (btn, lbl_latin, lbl_amharic) in self._key_button_map.items():
+            btn.remove_css_class("key-assigned")
+            btn.remove_css_class("key-empty")
+            btn.remove_css_class("key-fixed")
+            btn.remove_css_class("key-modifier")
+
+            label = lbl_latin.get_text()
+
+            if not evdev_name or evdev_name not in ALLOWED_KEYS:
+                btn.add_css_class("key-modifier")
+                btn.set_sensitive(False)
+                btn.set_tooltip_text(label)
+                continue
+
+            if not self.v2_session.is_editable_key(evdev_name):
+                btn.add_css_class("key-fixed")
+                btn.set_sensitive(True)
+                btn.set_tooltip_text(f"{label} - Fixed in vowel mode")
+                lbl_amharic.set_text("vowel")
+                lbl_amharic.remove_css_class("ethiopic")
+                lbl_amharic.add_css_class("key-fixed-tag")
+                lbl_amharic.add_css_class("dim-label")
+                continue
+
+            btn.set_sensitive(True)
+            lbl_amharic.remove_css_class("key-fixed-tag")
+            lbl_amharic.remove_css_class("dim-label")
+            lbl_amharic.add_css_class("ethiopic")
+
             entry = self.v2_session.get_entry(self._current_layer, evdev_name)
             char_val = ""
             if isinstance(entry, list) and entry:
@@ -857,9 +1117,13 @@ class AssignmentsPage(Gtk.Box):
                 char_val = entry
 
             if char_val:
+                btn.add_css_class("key-assigned")
                 lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
+                btn.set_tooltip_text(f"{label} - {char_val}")
             else:
+                btn.add_css_class("key-empty")
                 lbl_amharic.set_text(" ")
+                btn.set_tooltip_text(f"{label} - empty")
 
     def _v2_refresh_all(self) -> None:
         self._v2_refresh_keyboard_view()
@@ -875,6 +1139,8 @@ class AssignmentsPage(Gtk.Box):
         is_dirty = self.v2_session.is_dirty
         self.btn_save.set_sensitive(is_dirty)
         self.btn_discard.set_sensitive(is_dirty)
+        if hasattr(self, "unsaved_indicator"):
+            self.unsaved_indicator.set_visible(is_dirty)
 
     def _v2_update_duplicates(self) -> None:
         dups = self.v2_session.duplicate_report()

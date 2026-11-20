@@ -151,7 +151,7 @@ list.boxed-list > row:last-child {
     color: @view_fg_color;
 }
 
-/* Key chart key buttons */
+/* Key chart key buttons and states */
 button.keyboard-key,
 .keyboard-key {
     background-color: @card_bg_color;
@@ -173,6 +173,216 @@ button.keyboard-key:disabled,
     background-color: @card_bg_color;
     border: 1px solid alpha(currentColor, 0.20);
     color: @window_fg_color;
+}
+
+/* State 1: Assigned key */
+button.keyboard-key.key-assigned,
+.key-assigned {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.24);
+    color: @window_fg_color;
+}
+
+window.light button.keyboard-key.key-assigned,
+window.light .key-assigned {
+    background-color: #FFFFFF;
+    border-color: #D1D5DB;
+}
+
+window.dark button.keyboard-key.key-assigned,
+window.dark .key-assigned {
+    background-color: #303036;
+    border-color: #4B5563;
+}
+
+/* State 2: Empty assignable key */
+button.keyboard-key.key-empty,
+.key-empty {
+    border: 1px dashed alpha(currentColor, 0.32);
+    color: alpha(currentColor, 0.65);
+}
+
+window.light button.keyboard-key.key-empty,
+window.light .key-empty {
+    background-color: #F3F4F6;
+    border-color: #9CA3AF;
+}
+
+window.dark button.keyboard-key.key-empty,
+window.dark .key-empty {
+    background-color: #1F1F24;
+    border-color: #4B5563;
+}
+
+button.keyboard-key.key-empty:hover,
+.key-empty:hover {
+    background-color: alpha(currentColor, 0.08);
+    border-color: alpha(currentColor, 0.50);
+}
+
+/* State 3: Fixed vowel key (light indigo tint in both themes) */
+button.keyboard-key.key-fixed,
+.key-fixed {
+    background-color: rgba(79, 70, 229, 0.15);
+    border: 1px solid rgba(79, 70, 229, 0.40);
+}
+
+window.light button.keyboard-key.key-fixed,
+window.light .key-fixed {
+    background-color: #EEF2FF;
+    border: 1px solid #818CF8;
+    color: #3730A3;
+}
+
+window.dark button.keyboard-key.key-fixed,
+window.dark .key-fixed {
+    background-color: #2D2B52;
+    border: 1px solid #6366F1;
+    color: #C7D2FE;
+}
+
+.key-fixed-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+/* State 4: Modifier key (Tab, Caps, Shift, Ctrl, Super, Alt, Enter, Backspace, Space) */
+.key-modifier,
+button.key-modifier,
+button.key-modifier:disabled {
+    background-color: alpha(currentColor, 0.05);
+    border: 1px solid alpha(currentColor, 0.14);
+    color: alpha(currentColor, 0.65);
+    opacity: 0.90;
+    box-shadow: none;
+}
+
+.key-modifier:hover,
+button.key-modifier:hover {
+    background-color: alpha(currentColor, 0.05);
+    border-color: alpha(currentColor, 0.14);
+}
+
+.key-modifier label,
+.key-modifier .key-latin-label {
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+/* State 5: Selected key (indigo fill + visible focus ring) */
+.key-selected,
+button.keyboard-key.key-selected,
+button.keyboard-key.key-selected:hover {
+    background-color: #4F46E5;
+    background: #4F46E5;
+    color: #FFFFFF;
+    border-color: #818CF8;
+    outline: 2px solid #818CF8;
+    outline-offset: 1px;
+}
+
+.key-selected label,
+.key-selected .key-latin-label,
+.key-selected .ethiopic,
+button.keyboard-key.key-selected label,
+button.keyboard-key.key-selected .key-latin-label,
+button.keyboard-key.key-selected .ethiopic {
+    color: #FFFFFF;
+}
+
+/* Legend under layer switcher */
+.key-legend {
+    font-size: 0.78rem;
+    color: alpha(currentColor, 0.75);
+}
+
+.legend-swatch {
+    border-radius: 3px;
+    min-width: 12px;
+    min-height: 12px;
+    margin-right: 4px;
+}
+
+.legend-swatch.key-assigned {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.35);
+}
+
+.legend-swatch.key-empty {
+    background-color: alpha(currentColor, 0.04);
+    border: 1px dashed alpha(currentColor, 0.45);
+}
+
+.legend-swatch.key-fixed {
+    background-color: rgba(79, 70, 229, 0.25);
+    border: 1px solid rgba(79, 70, 229, 0.60);
+}
+
+.legend-swatch.key-modifier {
+    background-color: alpha(currentColor, 0.08);
+    border: 1px solid alpha(currentColor, 0.18);
+}
+
+/* Info card widget */
+.info-card {
+    background-color: alpha(currentColor, 0.04);
+    border: 1px solid alpha(currentColor, 0.12);
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: @window_fg_color;
+}
+
+.info-card-text {
+    font-size: 0.85rem;
+    color: alpha(currentColor, 0.80);
+}
+
+/* Editor card and tiles */
+.editor-card {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.14);
+    border-radius: 12px;
+    padding: 16px 20px;
+}
+
+.layer-badge {
+    background-color: alpha(currentColor, 0.08);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: alpha(currentColor, 0.80);
+}
+
+.form-tile {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.18);
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-width: 52px;
+    min-height: 54px;
+}
+
+.form-tile:hover {
+    background-color: alpha(currentColor, 0.07);
+    border-color: alpha(@primary_indigo, 0.50);
+}
+
+.form-shortcut {
+    font-size: 0.70rem;
+    font-weight: 600;
+    color: alpha(currentColor, 0.65);
+}
+
+.destructive-text {
+    color: #EF4444;
+}
+
+.unsaved-indicator {
+    color: #F59E0B;
+    font-size: 0.82rem;
+    font-weight: 600;
 }
 
 /* Small labels (Tab, Caps, Shift, Ctrl, Backspace, Enter, Latin keys) */
@@ -284,4 +494,14 @@ button.accent:hover {
     font-size: 1.05rem;
     font-weight: 700;
     margin-left: 4px;
+}
+
+/* Bottom bar icon-only when narrow (< 480px) */
+viewswitcherbar.icon-only viewswitcher button label,
+viewswitcherbar.icon-only viewswitcher button > stack > box label,
+viewswitcherbar.icon-only label {
+    opacity: 0;
+    min-height: 0;
+    min-width: 0;
+    font-size: 0;
 }

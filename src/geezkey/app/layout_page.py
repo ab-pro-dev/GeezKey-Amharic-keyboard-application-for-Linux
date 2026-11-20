@@ -173,7 +173,15 @@ class LayoutPage(Gtk.Box):
         self._current_unit_width: int = 46
         self._key_buttons: list[tuple[Gtk.Button, float]] = []
 
+        self.connect("map", self._on_map)
         self._build_ui()
+
+    def _on_map(self, *_: Any) -> None:
+        root = self.get_root()
+        if root and hasattr(root, "get_width"):
+            w = root.get_width()
+            if w > 0:
+                self.set_available_width(w)
 
     def reload_layout(self, layout_key: str | None = None) -> None:
         """Reload the layout data and refresh the visual preview."""
@@ -191,10 +199,10 @@ class LayoutPage(Gtk.Box):
     def set_available_width(self, width: int) -> None:
         """Scale keyboard keys according to available window width."""
         clamp_w = min(width - 24, 960 - 24) if width > 24 else 336
-        unit = max(28, min(56, int((clamp_w - 60) / 15.0)))
+        unit = max(28, min(56, int((clamp_w - 56) / 15.0)))
         if unit != self._current_unit_width:
             self._current_unit_width = unit
-            key_height = max(36, min(52, int(unit * 1.0)))
+            key_height = max(32, min(52, int(unit * 0.95)))
             for btn, mult in self._key_buttons:
                 btn.set_size_request(int(unit * mult), key_height)
 
@@ -293,6 +301,7 @@ class LayoutPage(Gtk.Box):
         self.append(page_scroller)
 
     def _create_key_widget(self, key: dict[str, Any]) -> Gtk.Widget:
+        evdev_name = key.get("evdev_name")
         label = key["label"]
         base_char = key["base_char"]
 
@@ -301,21 +310,32 @@ class LayoutPage(Gtk.Box):
         btn.set_sensitive(False)
         btn.set_can_focus(False)
 
+        vowels = self.layout_data.get("vowels", {}) if isinstance(self.layout_data, dict) else {}
+        if evdev_name and evdev_name in ALLOWED_KEYS:
+            if evdev_name in vowels:
+                btn.add_css_class("key-fixed")
+            elif base_char:
+                btn.add_css_class("key-assigned")
+            else:
+                btn.add_css_class("key-empty")
+        else:
+            btn.add_css_class("key-modifier")
+
         # Multiplier per key type
         mult = 1.0
         if label == "Space":
-            mult = 5.5
+            mult = 5.0
         elif label in ("Backspace", "Enter", "Shift"):
-            mult = 1.85
+            mult = 1.8
         elif label in ("Tab", "Caps"):
-            mult = 1.45
+            mult = 1.4
         elif label in ("Ctrl", "Alt", "Super"):
             mult = 1.2
         else:
             mult = 1.0
 
         self._key_buttons.append((btn, mult))
-        key_h = max(36, min(52, int(self._current_unit_width * 1.0)))
+        key_h = max(32, min(52, int(self._current_unit_width * 0.95)))
         btn.set_size_request(int(self._current_unit_width * mult), key_h)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)

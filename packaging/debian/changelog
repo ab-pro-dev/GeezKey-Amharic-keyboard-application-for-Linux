@@ -1,3 +1,13 @@
+geezkey (1.2.0~alpha4-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha4.
+  * Redesign Key Assignments page with responsive scaling and state classes.
+  * Form tiles with typing shortcut combos (b+a..b+o) and single picker.
+  * Fixed vowel key indicators, more-actions menu with reset confirmation.
+  * Extend automated responsive layout check script with pixel samples.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 20 Nov 2026 11:42:00 +0300
+
 geezkey (1.2.0~alpha3-1) UNRELEASED; urgency=low
 
   * Alpha release 1.2.0~alpha3.
