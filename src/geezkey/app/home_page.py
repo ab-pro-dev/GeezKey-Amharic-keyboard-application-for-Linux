@@ -364,14 +364,14 @@ if HAS_ADW:
                 title="Active Layout", subtitle=data["active_layout_key"]
             )
 
-            flowbox = Gtk.FlowBox()
-            flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
-            flowbox.set_max_children_per_line(2)
-            flowbox.set_min_children_per_line(1)
-            flowbox.set_column_spacing(12)
-            flowbox.set_row_spacing(12)
-            flowbox.set_homogeneous(True)
-            flowbox.set_hexpand(True)
+            self.status_flowbox = Gtk.FlowBox()
+            self.status_flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.status_flowbox.set_max_children_per_line(2)
+            self.status_flowbox.set_min_children_per_line(1)
+            self.status_flowbox.set_column_spacing(12)
+            self.status_flowbox.set_row_spacing(12)
+            self.status_flowbox.set_homogeneous(True)
+            self.status_flowbox.set_hexpand(True)
 
             # Card 1: Input Mode
             card_mode, self.card_mode_val, _ = _create_status_card(
@@ -379,7 +379,7 @@ if HAS_ADW:
                 mode_text,
                 "Current desktop input source",
             )
-            flowbox.append(card_mode)
+            self.status_flowbox.append(card_mode)
 
             # Card 2: Active Layout
             card_layout, self.card_layout_val, _ = _create_status_card(
@@ -387,7 +387,7 @@ if HAS_ADW:
                 data["active_layout_key"],
                 data["active_layout_name"],
             )
-            flowbox.append(card_layout)
+            self.status_flowbox.append(card_layout)
 
             # Card 3: Engine Status
             eng_val = (
@@ -405,7 +405,7 @@ if HAS_ADW:
                 eng_val,
                 eng_desc,
             )
-            flowbox.append(card_eng)
+            self.status_flowbox.append(card_eng)
 
             # Card 4: Wait Time
             card_wait, self.card_wait_val, _ = _create_status_card(
@@ -413,9 +413,9 @@ if HAS_ADW:
                 f"{data.get('wait_time_ms', 1500)} ms",
                 "Vowel timeout (in Preferences)",
             )
-            flowbox.append(card_wait)
+            self.status_flowbox.append(card_wait)
 
-            status_group.add(flowbox)
+            status_group.add(self.status_flowbox)
             self.add(status_group)
 
             # 2. Quick Guide Group
@@ -464,7 +464,13 @@ if HAS_ADW:
             )
 
             # Group action buttons
-            header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            self.header_btn_box = Gtk.FlowBox()
+            self.header_btn_box.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.header_btn_box.set_column_spacing(6)
+            self.header_btn_box.set_row_spacing(6)
+            self.header_btn_box.set_max_children_per_line(3)
+            self.header_btn_box.set_min_children_per_line(1)
+
             btn_new = Gtk.Button(label="New...")
             btn_new.connect("clicked", lambda _: self._on_new_layout_clicked())
             btn_import = Gtk.Button(label="Import...")
@@ -472,10 +478,16 @@ if HAS_ADW:
             btn_restore = Gtk.Button(label="Restore Default")
             btn_restore.connect("clicked", lambda _: self._on_restore_default_clicked())
 
-            header_box.append(btn_new)
-            header_box.append(btn_import)
-            header_box.append(btn_restore)
-            self.layouts_group.set_header_suffix(header_box)
+            self.header_btn_box.append(btn_new)
+            self.header_btn_box.append(btn_import)
+            self.header_btn_box.append(btn_restore)
+
+            self.narrow_btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            self.narrow_btn_row.set_margin_bottom(8)
+            self.narrow_btn_row.set_visible(False)
+            self.layouts_group.add(self.narrow_btn_row)
+
+            self.layouts_group.set_header_suffix(self.header_btn_box)
 
             # Status message row for layout actions
             self.status_row = Adw.ActionRow(title="", visible=False)
@@ -508,6 +520,24 @@ if HAS_ADW:
             )
             ibus_group.add(eng_row)
             self.add(ibus_group)
+
+        def set_narrow_mode(self, is_narrow: bool) -> None:
+            """Adjust layout elements for narrow (< 640px) vs wide display."""
+            if hasattr(self, "status_flowbox"):
+                self.status_flowbox.set_max_children_per_line(1 if is_narrow else 2)
+
+            if hasattr(self, "layouts_group") and hasattr(self, "header_btn_box") and hasattr(self, "narrow_btn_row"):
+                if is_narrow:
+                    if self.layouts_group.get_header_suffix() == self.header_btn_box:
+                        self.layouts_group.set_header_suffix(None)
+                    if self.header_btn_box.get_parent() != self.narrow_btn_row:
+                        self.narrow_btn_row.append(self.header_btn_box)
+                    self.narrow_btn_row.set_visible(True)
+                else:
+                    if self.header_btn_box.get_parent() == self.narrow_btn_row:
+                        self.narrow_btn_row.remove(self.header_btn_box)
+                    self.layouts_group.set_header_suffix(self.header_btn_box)
+                    self.narrow_btn_row.set_visible(False)
 
         def _rebuild_layout_rows(self, layouts: Sequence[str], active_key: str) -> None:
             for row in self._layout_rows:
@@ -999,28 +1029,28 @@ else:
             )
             self.append(self.active_label)
 
-            flowbox = Gtk.FlowBox()
-            flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
-            flowbox.set_max_children_per_line(2)
-            flowbox.set_min_children_per_line(1)
-            flowbox.set_column_spacing(12)
-            flowbox.set_row_spacing(12)
-            flowbox.set_homogeneous(True)
-            flowbox.set_hexpand(True)
+            self.status_flowbox = Gtk.FlowBox()
+            self.status_flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.status_flowbox.set_max_children_per_line(2)
+            self.status_flowbox.set_min_children_per_line(1)
+            self.status_flowbox.set_column_spacing(12)
+            self.status_flowbox.set_row_spacing(12)
+            self.status_flowbox.set_homogeneous(True)
+            self.status_flowbox.set_hexpand(True)
 
             card_mode, self.card_mode_val, _ = _create_status_card(
                 "Input Mode",
                 mode_text,
                 "Current desktop input source",
             )
-            flowbox.append(card_mode)
+            self.status_flowbox.append(card_mode)
 
             card_layout, self.card_layout_val, _ = _create_status_card(
                 "Active Layout",
                 data["active_layout_key"],
                 data["active_layout_name"],
             )
-            flowbox.append(card_layout)
+            self.status_flowbox.append(card_layout)
 
             eng_val = (
                 "Registered"
@@ -1037,16 +1067,16 @@ else:
                 eng_val,
                 eng_desc,
             )
-            flowbox.append(card_eng)
+            self.status_flowbox.append(card_eng)
 
             card_wait, self.card_wait_val, _ = _create_status_card(
                 "Wait Time",
                 f"{data.get('wait_time_ms', 1500)} ms",
                 "Vowel timeout (in Preferences)",
             )
-            flowbox.append(card_wait)
+            self.status_flowbox.append(card_wait)
 
-            self.append(flowbox)
+            self.append(self.status_flowbox)
 
             # 2. Quick Guide Section
             self.quick_guide_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1220,6 +1250,11 @@ else:
             """Clear the Try It scratchpad buffer."""
             if hasattr(self, "try_it_buffer") and self.try_it_buffer is not None:
                 self.try_it_buffer.set_text("")
+
+        def set_narrow_mode(self, is_narrow: bool) -> None:
+            """Adjust status cards for narrow (< 640px) vs wide display."""
+            if hasattr(self, "status_flowbox"):
+                self.status_flowbox.set_max_children_per_line(1 if is_narrow else 2)
 
         def refresh_layouts_list(self) -> None:
             active_key = get_active_layout_key(self.config_manager)

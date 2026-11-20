@@ -15,7 +15,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gtk
+from gi.repository import GObject, Gtk
 
 from geezkey.app.about_page import AboutPage, get_app_logo_image, get_app_version
 from geezkey.app.assignments_page import AssignmentsPage
@@ -42,7 +42,8 @@ if HAS_ADW:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
             self.set_icon_name(APP_ID)
-            self.set_default_size(1100, 780)
+            self.set_default_size(1000, 700)
+            self.set_size_request(360, 480)
 
             toolbar_view = Adw.ToolbarView()
             header = Adw.HeaderBar()
@@ -61,6 +62,7 @@ if HAS_ADW:
             getattr(header, "pack_start")(brand_box)
 
             stack = Adw.ViewStack()
+            self.stack = stack
             config_manager = ConfigManager()
             self.config_manager = config_manager
 
@@ -136,9 +138,26 @@ if HAS_ADW:
                 "help-about-symbolic",
             )
 
-            switcher = Adw.ViewSwitcher(stack=stack)
-            switcher.set_policy(Adw.ViewSwitcherPolicy.WIDE)
-            header.set_title_widget(switcher)
+            page_titles: dict[str, str] = {
+                "home": "Home",
+                "layout": "Keyboard Layout",
+                "assignments": "Key Assignments",
+                "shortcuts": "Shortcuts",
+                "preferences": "Preferences",
+                "about": "About",
+            }
+
+            self.switcher_title = Adw.ViewSwitcherTitle(stack=stack)
+            self.switcher_title.set_property("title", "Home")
+            header.set_title_widget(self.switcher_title)
+
+            self.switcher_bar = Adw.ViewSwitcherBar(stack=stack)
+            self.switcher_title.bind_property(
+                "title-visible",
+                self.switcher_bar,
+                "reveal",
+                GObject.BindingFlags.SYNC_CREATE,
+            )
 
             self._previous_page = self.home_page
             self._switching = False
@@ -148,6 +167,10 @@ if HAS_ADW:
                     return
 
                 new_child = stk.get_visible_child()
+                child_name = stk.get_visible_child_name() or "home"
+                page_title = page_titles.get(child_name, "GeezKey")
+                self.switcher_title.set_property("title", page_title)
+
                 if (
                     self._previous_page == self.assignments_page
                     and self.assignments_page.has_unsaved_changes()
@@ -180,16 +203,50 @@ if HAS_ADW:
             stack.connect("notify::visible-child", on_visible_child_changed)
 
             toolbar_view.add_top_bar(header)
+            toolbar_view.add_bottom_bar(self.switcher_bar)
             toolbar_view.set_content(stack)
 
             self.set_content(toolbar_view)
 
             try:
-                bp = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 900px"))
-                bp.add_setter(self.header_title_label, "visible", False)
-                self.add_breakpoint(bp)
+                bp_900 = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 900px"))
+                bp_900.add_setter(self.header_title_label, "visible", False)
+                self.add_breakpoint(bp_900)
+
+                bp_640 = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 640px"))
+
+                def _on_narrow_applied(*_: Any) -> None:
+                    if hasattr(self.home_page, "set_narrow_mode"):
+                        self.home_page.set_narrow_mode(True)
+                    if hasattr(self.assignments_page, "set_narrow_mode"):
+                        self.assignments_page.set_narrow_mode(True)
+
+                def _on_narrow_unapplied(*_: Any) -> None:
+                    if hasattr(self.home_page, "set_narrow_mode"):
+                        self.home_page.set_narrow_mode(False)
+                    if hasattr(self.assignments_page, "set_narrow_mode"):
+                        self.assignments_page.set_narrow_mode(False)
+
+                bp_640.connect("apply", _on_narrow_applied)
+                bp_640.connect("unapply", _on_narrow_unapplied)
+                self.add_breakpoint(bp_640)
             except Exception:
                 pass
+
+            def _on_window_resized(*_: Any) -> None:
+                w = self.get_width()
+                if w <= 0:
+                    return
+                if hasattr(self.home_page, "set_narrow_mode"):
+                    self.home_page.set_narrow_mode(w < 640)
+                if hasattr(self.assignments_page, "set_narrow_mode"):
+                    self.assignments_page.set_narrow_mode(w < 640)
+                if hasattr(self.layout_page, "set_available_width"):
+                    self.layout_page.set_available_width(w)
+                if hasattr(self.assignments_page, "set_available_width"):
+                    self.assignments_page.set_available_width(w)
+
+            self.connect("notify::default-width", _on_window_resized)
 
         def _update_theme_class(self) -> None:
             """Synchronize 'dark' and 'light' CSS classes with current active color scheme."""
@@ -227,7 +284,8 @@ else:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
             self.set_icon_name(APP_ID)
-            self.set_default_size(1100, 780)
+            self.set_default_size(1000, 700)
+            self.set_size_request(360, 480)
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             header = Gtk.HeaderBar()
@@ -246,6 +304,7 @@ else:
             getattr(header, "pack_start")(brand_box)
 
             stack = Gtk.Stack()
+            self.stack = stack
             config_manager = ConfigManager()
             self.config_manager = config_manager
 
@@ -299,7 +358,11 @@ else:
             stack.add_titled(self.about_page, "about", "About")
 
             switcher = Gtk.StackSwitcher(stack=stack)
-            header.set_title_widget(switcher)
+            scrolled_switcher = Gtk.ScrolledWindow()
+            scrolled_switcher.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+            scrolled_switcher.set_child(switcher)
+            scrolled_switcher.set_propagate_natural_width(True)
+            header.set_title_widget(scrolled_switcher)
 
             self._previous_page = self.home_page
             self._switching = False

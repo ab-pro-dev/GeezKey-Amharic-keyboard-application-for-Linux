@@ -132,8 +132,30 @@ class AssignmentsPage(Gtk.Box):
         self._v2_selected_key: str | None = None
         self._selected_key_data: dict[str, Any] | None = None
         self._key_button_map: dict[str, tuple[Gtk.Button, Gtk.Label, Gtk.Label]] = {}
+        self._current_unit_width: int = 38
+        self._key_buttons: list[tuple[Gtk.Button, float]] = []
 
         self._load_session_and_build()
+
+    def set_available_width(self, width: int) -> None:
+        """Scale keyboard keys according to available window width."""
+        clamp_w = min(width - 24, 960 - 24) if width > 24 else 336
+        unit = max(28, min(56, int((clamp_w - 60) / 15.0)))
+        if unit != self._current_unit_width:
+            self._current_unit_width = unit
+            key_h = max(32, min(48, int(unit * 0.95)))
+            for btn, mult in self._key_buttons:
+                btn.set_size_request(int(unit * mult), key_h)
+
+    def set_narrow_mode(self, is_narrow: bool) -> None:
+        """Switch between horizontal and stacked vertical layout for header buttons."""
+        if hasattr(self, "header_box") and hasattr(self, "btn_flow"):
+            if is_narrow:
+                self.header_box.set_orientation(Gtk.Orientation.VERTICAL)
+                self.btn_flow.set_halign(Gtk.Align.START)
+            else:
+                self.header_box.set_orientation(Gtk.Orientation.HORIZONTAL)
+                self.btn_flow.set_halign(Gtk.Align.END)
 
     def _load_session_and_build(self) -> None:
         layout_data, _ = self.config_manager.load_layout(self.layout_key)
@@ -214,11 +236,17 @@ class AssignmentsPage(Gtk.Box):
     # V2 UI Implementation (Libadwaita)
     # =========================================================================
 
+    def _set_action_btn_visible(self, btn: Gtk.Widget, visible: bool) -> None:
+        btn.set_visible(visible)
+        p = btn.get_parent()
+        if p and isinstance(p, Gtk.FlowBoxChild):
+            p.set_visible(visible)
+
     def _build_v2_ui(self) -> None:
         layout_dict = self.v2_session.to_layout_dict()
         layout_name = layout_dict.get("name", self.layout_key)
 
-        # ScrolledWindow fallback for very small displays
+        # ScrolledWindow fallback for small displays
         self.v2_scrolled = Gtk.ScrolledWindow()
         self.v2_scrolled.set_vexpand(True)
         self.v2_scrolled.set_hexpand(True)
@@ -231,7 +259,7 @@ class AssignmentsPage(Gtk.Box):
         content_box.set_margin_end(4)
 
         # 1. Action header
-        header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
 
         title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title_box.set_hexpand(True)
@@ -245,29 +273,40 @@ class AssignmentsPage(Gtk.Box):
             halign=Gtk.Align.START,
         )
         sub_label.add_css_class("dim-label")
+        sub_label.set_wrap(True)
         title_box.append(sub_label)
 
-        header_box.append(title_box)
+        self.header_box.append(title_box)
+
+        self.btn_flow = Gtk.FlowBox()
+        self.btn_flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.btn_flow.set_max_children_per_line(3)
+        self.btn_flow.set_min_children_per_line(1)
+        self.btn_flow.set_column_spacing(6)
+        self.btn_flow.set_row_spacing(6)
+        self.btn_flow.set_halign(Gtk.Align.END)
+        self.btn_flow.set_valign(Gtk.Align.CENTER)
 
         # Discard button (sensitive only when session is dirty)
         self.btn_discard = Gtk.Button(label="Discard Changes")
         self.btn_discard.set_sensitive(self.v2_session.is_dirty)
         self.btn_discard.connect("clicked", lambda _: self.discard_changes())
-        header_box.append(self.btn_discard)
+        self.btn_flow.append(self.btn_discard)
 
         # Reset all to default button
         self.btn_reset_all = Gtk.Button(label="Reset all to default")
         self.btn_reset_all.connect("clicked", lambda _: self._on_v2_reset_all_clicked())
-        header_box.append(self.btn_reset_all)
+        self.btn_flow.append(self.btn_reset_all)
 
         # Save button (sensitive only when session is dirty)
         self.btn_save = Gtk.Button(label="Save")
         self.btn_save.add_css_class("suggested-action")
         self.btn_save.set_sensitive(self.v2_session.is_dirty)
         self.btn_save.connect("clicked", lambda _: self._on_v2_save_clicked())
-        header_box.append(self.btn_save)
+        self.btn_flow.append(self.btn_save)
 
-        content_box.append(header_box)
+        self.header_box.append(self.btn_flow)
+        content_box.append(self.header_box)
 
         # 2. Vowel note banner
         vowel_note = Gtk.Label(
@@ -275,15 +314,18 @@ class AssignmentsPage(Gtk.Box):
             halign=Gtk.Align.START,
         )
         vowel_note.add_css_class("dim-label")
+        vowel_note.set_wrap(True)
         content_box.append(vowel_note)
 
         # 3. Duplicate warning banner
         self.dup_warning_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
         self.dup_warning_banner.add_css_class("warning")
+        self.dup_warning_banner.set_wrap(True)
         content_box.append(self.dup_warning_banner)
 
         # 4. Status / feedback banner
         self.status_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
+        self.status_banner.set_wrap(True)
         content_box.append(self.status_banner)
 
         # 5. Layer switcher (Normal / Shift)
@@ -321,7 +363,13 @@ class AssignmentsPage(Gtk.Box):
         layer_box.append(toggle_box)
         content_box.append(layer_box)
 
-        # 6. Visual keyboard (compact, pinned directly above edit panel)
+        # 6. Visual keyboard inside horizontal scroll container
+        self.chart_scroller = Gtk.ScrolledWindow()
+        self.chart_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.chart_scroller.set_propagate_natural_width(False)
+        self.chart_scroller.set_propagate_natural_height(True)
+        self.chart_scroller.set_hexpand(True)
+
         self.kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.kb_box.set_halign(Gtk.Align.CENTER)
         self.kb_box.set_valign(Gtk.Align.CENTER)
@@ -329,13 +377,26 @@ class AssignmentsPage(Gtk.Box):
         self.kb_box.set_margin_bottom(2)
 
         self._v2_render_keyboard_keys()
-        content_box.append(self.kb_box)
+        self.chart_scroller.set_child(self.kb_box)
+        content_box.append(self.chart_scroller)
 
         # 7. Edit panel (pinned directly under keyboard in a fixed-height area)
         self.v2_edit_panel = self._build_v2_edit_panel()
         content_box.append(self.v2_edit_panel)
 
-        self.v2_scrolled.set_child(content_box)
+        if HAS_ADW:
+            clamp = Adw.Clamp()
+            clamp.set_maximum_size(960)
+            clamp.set_tightening_threshold(640)
+            clamp.set_margin_start(12)
+            clamp.set_margin_end(12)
+            clamp.set_child(content_box)
+            self.v2_scrolled.set_child(clamp)
+        else:
+            content_box.set_margin_start(12)
+            content_box.set_margin_end(12)
+            self.v2_scrolled.set_child(content_box)
+
         self.append(self.v2_scrolled)
 
         self._v2_update_duplicates()
@@ -344,7 +405,6 @@ class AssignmentsPage(Gtk.Box):
     def _build_v2_edit_panel(self) -> Gtk.Widget:
         panel_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         panel_box.set_margin_top(4)
-        panel_box.set_size_request(-1, 130)
 
         self.v2_placeholder = Gtk.Label(
             label="Click any key on the keyboard above to assign or edit its Ethiopic family or character.",
@@ -354,6 +414,7 @@ class AssignmentsPage(Gtk.Box):
             visible=True,
         )
         self.v2_placeholder.add_css_class("dim-label")
+        self.v2_placeholder.set_wrap(True)
         panel_box.append(self.v2_placeholder)
 
         self.v2_editor_container = Gtk.Box(
@@ -362,14 +423,21 @@ class AssignmentsPage(Gtk.Box):
 
         self.v2_key_title = Gtk.Label(label="Selected Key", halign=Gtk.Align.START)
         self.v2_key_title.add_css_class("title-3")
+        self.v2_key_title.set_wrap(True)
         self.v2_editor_container.append(self.v2_key_title)
 
         self.v2_key_subtitle = Gtk.Label(label="", halign=Gtk.Align.START)
         self.v2_key_subtitle.add_css_class("dim-label")
+        self.v2_key_subtitle.set_wrap(True)
         self.v2_editor_container.append(self.v2_key_subtitle)
 
         # Family 7 forms row
-        self.v2_forms_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.v2_forms_box = Gtk.FlowBox()
+        self.v2_forms_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.v2_forms_box.set_max_children_per_line(7)
+        self.v2_forms_box.set_min_children_per_line(1)
+        self.v2_forms_box.set_column_spacing(4)
+        self.v2_forms_box.set_row_spacing(4)
         self.v2_forms_box.set_halign(Gtk.Align.START)
         self.v2_editor_container.append(self.v2_forms_box)
 
@@ -377,10 +445,16 @@ class AssignmentsPage(Gtk.Box):
         self.v2_direct_lbl = Gtk.Label(label="", halign=Gtk.Align.START, visible=False)
         self.v2_direct_lbl.add_css_class("title-3")
         self.v2_direct_lbl.add_css_class("ethiopic")
+        self.v2_direct_lbl.set_wrap(True)
         self.v2_editor_container.append(self.v2_direct_lbl)
 
         # Action buttons row
-        self.v2_actions_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.v2_actions_box = Gtk.FlowBox()
+        self.v2_actions_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.v2_actions_box.set_max_children_per_line(4)
+        self.v2_actions_box.set_min_children_per_line(1)
+        self.v2_actions_box.set_column_spacing(8)
+        self.v2_actions_box.set_row_spacing(8)
         self.v2_actions_box.set_halign(Gtk.Align.START)
 
         # "Replace whole family" button
@@ -412,6 +486,7 @@ class AssignmentsPage(Gtk.Box):
         while child := self.kb_box.get_first_child():
             self.kb_box.remove(child)
 
+        self._key_buttons.clear()
         self._key_button_map.clear()
         for def_row in KEYBOARD_LAYOUT_DEFINITION:
             row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -438,17 +513,22 @@ class AssignmentsPage(Gtk.Box):
         else:
             btn.set_sensitive(False)
 
-        # Compact sizing for v2 view
+        # Multiplier per key type
+        mult = 1.0
         if label == "Space":
-            btn.set_size_request(180, 38)
+            mult = 4.8
         elif label in ("Backspace", "Enter", "Shift"):
-            btn.set_size_request(62, 38)
+            mult = 1.6
         elif label in ("Tab", "Caps"):
-            btn.set_size_request(52, 38)
+            mult = 1.35
         elif label in ("Ctrl", "Alt", "Super"):
-            btn.set_size_request(44, 38)
+            mult = 1.15
         else:
-            btn.set_size_request(38, 38)
+            mult = 1.0
+
+        key_h = max(32, min(48, int(self._current_unit_width * 0.95)))
+        btn.set_size_request(int(self._current_unit_width * mult), key_h)
+        self._key_buttons.append((btn, mult))
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         content.set_valign(Gtk.Align.CENTER)
@@ -563,10 +643,10 @@ class AssignmentsPage(Gtk.Box):
                 self.v2_forms_box.append(btn)
 
             self.btn_replace_family.set_label("Replace whole family")
-            self.btn_replace_family.set_visible(True)
-            self.btn_change_direct.set_visible(False)
-            self.btn_clear_key.set_visible(True)
-            self.btn_reset_key.set_visible(True)
+            self._set_action_btn_visible(self.btn_replace_family, True)
+            self._set_action_btn_visible(self.btn_change_direct, False)
+            self._set_action_btn_visible(self.btn_clear_key, True)
+            self._set_action_btn_visible(self.btn_reset_key, True)
 
         elif panel_state.entry_type == "direct":
             self.v2_key_subtitle.set_text("Direct Character Mapping")
@@ -574,11 +654,11 @@ class AssignmentsPage(Gtk.Box):
             self.v2_direct_lbl.set_visible(True)
             self.v2_forms_box.set_visible(False)
 
-            self.btn_replace_family.set_visible(False)
+            self._set_action_btn_visible(self.btn_replace_family, False)
             self.btn_change_direct.set_label("Change")
-            self.btn_change_direct.set_visible(True)
-            self.btn_clear_key.set_visible(True)
-            self.btn_reset_key.set_visible(True)
+            self._set_action_btn_visible(self.btn_change_direct, True)
+            self._set_action_btn_visible(self.btn_clear_key, True)
+            self._set_action_btn_visible(self.btn_reset_key, True)
 
         else:
             self.v2_key_subtitle.set_text("(Unassigned key on this layer)")
@@ -586,11 +666,11 @@ class AssignmentsPage(Gtk.Box):
             self.v2_forms_box.set_visible(False)
 
             self.btn_replace_family.set_label("Assign a family")
-            self.btn_replace_family.set_visible(True)
+            self._set_action_btn_visible(self.btn_replace_family, True)
             self.btn_change_direct.set_label("Assign a character")
-            self.btn_change_direct.set_visible(True)
-            self.btn_clear_key.set_visible(False)
-            self.btn_reset_key.set_visible(False)
+            self._set_action_btn_visible(self.btn_change_direct, True)
+            self._set_action_btn_visible(self.btn_clear_key, False)
+            self._set_action_btn_visible(self.btn_reset_key, False)
 
     def _on_v2_open_family_picker(self) -> None:
         if not self._v2_selected_key:

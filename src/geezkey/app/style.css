@@ -199,10 +199,18 @@ viewswitcher button:checked,
 viewswitcher button.toggle:checked,
 viewswitcher button.flat:checked,
 viewswitcher button.flat.toggle:checked,
+viewswitchertitle button:checked,
+viewswitchertitle button.toggle:checked,
+viewswitcherbar button:checked,
+viewswitcherbar button.toggle:checked,
 headerbar viewswitcher button:checked,
 headerbar viewswitcher button.toggle:checked,
 headerbar viewswitcher button.flat:checked,
 headerbar viewswitcher button.flat.toggle:checked,
+headerbar viewswitchertitle button:checked,
+headerbar viewswitchertitle button.toggle:checked,
+headerbar viewswitcherbar button:checked,
+headerbar viewswitcherbar button.toggle:checked,
 headerbar > windowhandle > box viewswitcher > button.toggle:checked,
 stackswitcher button:checked,
 headerbar stackswitcher button:checked {
@@ -216,10 +224,18 @@ viewswitcher button:checked label,
 viewswitcher button:checked image,
 viewswitcher button:checked > stack > box label,
 viewswitcher button:checked > stack > box image,
+viewswitchertitle button:checked label,
+viewswitchertitle button:checked image,
+viewswitcherbar button:checked label,
+viewswitcherbar button:checked image,
 headerbar viewswitcher button:checked label,
 headerbar viewswitcher button:checked image,
 headerbar viewswitcher button:checked > stack > box label,
 headerbar viewswitcher button:checked > stack > box image,
+headerbar viewswitchertitle button:checked label,
+headerbar viewswitchertitle button:checked image,
+headerbar viewswitcherbar button:checked label,
+headerbar viewswitcherbar button:checked image,
 stackswitcher button:checked label,
 stackswitcher button:checked image,
 headerbar stackswitcher button:checked label,
@@ -228,6 +244,8 @@ headerbar stackswitcher button:checked image {
 }
 
 viewswitcher button:checked:hover,
+viewswitchertitle button:checked:hover,
+viewswitcherbar button:checked:hover,
 stackswitcher button:checked:hover {
     background: #4338CA;
     background-color: #4338CA;
@@ -236,6 +254,8 @@ stackswitcher button:checked:hover {
 
 /* Unselected header switcher tabs: semi-transparent or muted text, no coloured background */
 viewswitcher button:not(:checked),
+viewswitchertitle button:not(:checked),
+viewswitcherbar button:not(:checked),
 stackswitcher button:not(:checked) {
     background: transparent;
     background-color: transparent;

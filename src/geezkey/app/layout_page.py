@@ -167,14 +167,11 @@ class LayoutPage(Gtk.Box):
         layout_data: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16, **kwargs)
-        self.set_margin_top(18)
-        self.set_margin_bottom(18)
-        self.set_margin_start(18)
-        self.set_margin_end(18)
-
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, **kwargs)
         self.config_manager = config_manager
         self.layout_data = layout_data
+        self._current_unit_width: int = 46
+        self._key_buttons: list[tuple[Gtk.Button, float]] = []
 
         self._build_ui()
 
@@ -188,7 +185,18 @@ class LayoutPage(Gtk.Box):
             next_child = child.get_next_sibling()
             self.remove(child)
             child = next_child
+        self._key_buttons.clear()
         self._build_ui()
+
+    def set_available_width(self, width: int) -> None:
+        """Scale keyboard keys according to available window width."""
+        clamp_w = min(width - 24, 960 - 24) if width > 24 else 336
+        unit = max(28, min(56, int((clamp_w - 60) / 15.0)))
+        if unit != self._current_unit_width:
+            self._current_unit_width = unit
+            key_height = max(36, min(52, int(unit * 1.0)))
+            for btn, mult in self._key_buttons:
+                btn.set_size_request(int(unit * mult), key_height)
 
     def _build_ui(self) -> None:
         if self.layout_data is None:
@@ -216,9 +224,18 @@ class LayoutPage(Gtk.Box):
             "description", "Visual keyboard character mapping preview"
         )
 
+        # Outer vertical ScrolledWindow (never horizontal)
+        page_scroller = Gtk.ScrolledWindow()
+        page_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        page_scroller.set_vexpand(True)
+        page_scroller.set_hexpand(True)
+
+        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+
         # Header info
         header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         header_box.set_halign(Gtk.Align.CENTER)
+        header_box.set_margin_top(12)
 
         title_label = Gtk.Label()
         title_label.set_markup(
@@ -228,35 +245,52 @@ class LayoutPage(Gtk.Box):
 
         desc_label = Gtk.Label(label=layout_desc)
         desc_label.add_css_class("dim-label")
+        desc_label.set_wrap(True)
         header_box.append(desc_label)
 
-        self.append(header_box)
+        content_box.append(header_box)
 
-        # Scrolled container for keyboard
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_hexpand(True)
-        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        # Keyboard chart inside its own horizontal ScrolledWindow
+        self.chart_scroller = Gtk.ScrolledWindow()
+        self.chart_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.chart_scroller.set_propagate_natural_width(False)
+        self.chart_scroller.set_propagate_natural_height(True)
+        self.chart_scroller.set_hexpand(True)
 
-        kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        kb_box.set_halign(Gtk.Align.CENTER)
-        kb_box.set_valign(Gtk.Align.CENTER)
-        kb_box.set_margin_top(12)
-        kb_box.set_margin_bottom(12)
+        self.kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.kb_box.set_halign(Gtk.Align.CENTER)
+        self.kb_box.set_valign(Gtk.Align.CENTER)
+        self.kb_box.set_margin_top(8)
+        self.kb_box.set_margin_bottom(12)
 
         rows = build_keyboard_rows(self.layout_data)
         for row in rows:
-            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
             row_box.set_halign(Gtk.Align.CENTER)
 
             for key in row:
                 btn = self._create_key_widget(key)
                 row_box.append(btn)
 
-            kb_box.append(row_box)
+            self.kb_box.append(row_box)
 
-        scrolled.set_child(kb_box)
-        self.append(scrolled)
+        self.chart_scroller.set_child(self.kb_box)
+        content_box.append(self.chart_scroller)
+
+        if HAS_ADW:
+            clamp = Adw.Clamp()
+            clamp.set_maximum_size(960)
+            clamp.set_tightening_threshold(640)
+            clamp.set_margin_start(12)
+            clamp.set_margin_end(12)
+            clamp.set_child(content_box)
+            page_scroller.set_child(clamp)
+        else:
+            content_box.set_margin_start(12)
+            content_box.set_margin_end(12)
+            page_scroller.set_child(content_box)
+
+        self.append(page_scroller)
 
     def _create_key_widget(self, key: dict[str, Any]) -> Gtk.Widget:
         label = key["label"]
@@ -267,17 +301,22 @@ class LayoutPage(Gtk.Box):
         btn.set_sensitive(False)
         btn.set_can_focus(False)
 
-        # Sizing per key type
+        # Multiplier per key type
+        mult = 1.0
         if label == "Space":
-            btn.set_size_request(240, 52)
+            mult = 5.5
         elif label in ("Backspace", "Enter", "Shift"):
-            btn.set_size_request(76, 52)
+            mult = 1.85
         elif label in ("Tab", "Caps"):
-            btn.set_size_request(64, 52)
+            mult = 1.45
         elif label in ("Ctrl", "Alt", "Super"):
-            btn.set_size_request(52, 52)
+            mult = 1.2
         else:
-            btn.set_size_request(46, 52)
+            mult = 1.0
+
+        self._key_buttons.append((btn, mult))
+        key_h = max(36, min(52, int(self._current_unit_width * 1.0)))
+        btn.set_size_request(int(self._current_unit_width * mult), key_h)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         content.set_valign(Gtk.Align.CENTER)

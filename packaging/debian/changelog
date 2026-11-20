@@ -1,3 +1,13 @@
+geezkey (1.2.0~alpha3-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha3.
+  * Responsive layout: Adw.ViewSwitcherTitle and Adw.ViewSwitcherBar.
+  * Clamped and horizontally scrolled keyboard charts for narrow screens.
+  * FlowBox wrapping for Key Assignments and LetterPicker dialogs.
+  * Automated responsive layout test script (scripts/layout_check.py).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 20 Nov 2026 10:45:00 +0300
+
 geezkey (1.2.0~alpha2-3) UNRELEASED; urgency=low
 
   * Fix dark mode background by removing static window_bg_color overrides.
