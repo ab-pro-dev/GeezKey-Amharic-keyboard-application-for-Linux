@@ -12,9 +12,9 @@ from geezkey.app.about_page import (
 
 
 def test_get_app_version_real_file():
-    """Verify reading version from GeezKey's real pyproject.toml returns 1.1.0rc1."""
+    """Verify reading version from GeezKey's real pyproject.toml returns 1.2.0a2."""
     version = get_app_version()
-    assert version == "1.1.0rc1"
+    assert version == "1.2.0a2"
 
 
 def test_get_app_version_custom_path(tmp_path: Path):
@@ -57,3 +57,24 @@ def test_about_constants():
     assert "Amharic" in APP_DESCRIPTION
     assert "github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux" in GITHUB_URL
     assert LICENSE_NAME == "MIT"
+
+
+def test_get_app_logo_image():
+    """Verify get_app_logo_image returns a valid Gtk.Image with requested size."""
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+    from geezkey.app.about_page import get_app_logo_image
+
+    img = get_app_logo_image(128)
+    assert isinstance(img, Gtk.Image)
+    assert img.get_pixel_size() == 128
+
+
+def test_about_page_instantiation():
+    """Verify AboutPage instantiates cleanly without exceptions."""
+    from geezkey.app.about_page import AboutPage
+
+    page = AboutPage()
+    assert page is not None
+

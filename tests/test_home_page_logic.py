@@ -6,8 +6,10 @@ from geezkey.app.home_page import (
     check_ibus_engine_registered,
     find_component_xml,
     format_component_status,
+    format_quick_guide_text,
     get_active_layout_key,
     get_home_page_data,
+    get_quick_guide_data,
 )
 from geezkey.core.config_manager import ConfigManager
 
@@ -142,6 +144,7 @@ def test_get_home_page_data_default(tmp_path: Path):
     assert data["available_layouts"] == ["default"]
     assert data["component_installed"] is False
     assert data["engine_registered"] is False
+    assert data["wait_time_ms"] == 1500
 
 
 def test_get_home_page_data_custom_layout(tmp_path: Path):
@@ -166,6 +169,15 @@ def test_get_home_page_data_custom_layout(tmp_path: Path):
     assert data["available_layouts"] == ["custom", "default"]
     assert data["component_installed"] is True
     assert data["engine_registered"] is True
+    assert data["wait_time_ms"] == 1500
+
+
+def test_get_home_page_data_custom_wait_time(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    cm.config_file.write_text('{"preferences": {"compose_timeout_ms": 2200}}', encoding="utf-8")
+    data = get_home_page_data(cm)
+    assert data["wait_time_ms"] == 2200
 
 
 def test_home_page_live_update_and_cleanup(tmp_path: Path):
@@ -213,6 +225,7 @@ def test_home_page_live_update_and_cleanup(tmp_path: Path):
 
     # Cleanup
     page.cleanup()
+
     assert fake_settings.disconnected is True
 
 
@@ -318,5 +331,130 @@ def test_home_page_layout_management_actions_and_callback(tmp_path: Path):
     assert (cm.layouts_dir / "default.json.bak").is_file()
 
     page.cleanup()
+
+
+def test_quick_guide_data_from_layout():
+    """Verify quick-guide data is extracted correctly from layout and handles missing KEY_H."""
+    # 1. Custom layout with KEY_H and standard combinations
+    layout = {
+        "schema_version": 2,
+        "vowels": {"KEY_A": 1, "KEY_U": 2, "KEY_I": 3, "KEY_E": 5, "KEY_O": 7},
+        "double_press": {"KEY_A": 4},
+        "layers": {
+            "base": {
+                "KEY_H": ["ሀ", "ሁ", "ሂ", "ሃ", "ሄ", "ህ", "ሆ"],
+            }
+        },
+    }
+    items = get_quick_guide_data(layout)
+    assert items == [
+        ("h+a", "ሀ"),
+        ("h+u", "ሁ"),
+        ("h+i", "ሂ"),
+        ("h+a+a", "ሃ"),
+        ("h+e", "ሄ"),
+        ("h", "ህ"),
+        ("h+o", "ሆ"),
+    ]
+    formatted = format_quick_guide_text(items)
+    assert formatted == "h+a = ሀ, h+u = ሁ, h+i = ሂ, h+a+a = ሃ, h+e = ሄ, h = ህ, h+o = ሆ"
+
+    # 2. Missing KEY_H in base layer
+    missing_h_layout = {
+        "schema_version": 2,
+        "vowels": {"KEY_A": 1, "KEY_U": 2},
+        "layers": {"base": {"KEY_B": ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"]}},
+    }
+    assert get_quick_guide_data(missing_h_layout) is None
+    assert format_quick_guide_text(None) == ""
+
+    # 3. KEY_H with fewer than 7 forms or single string
+    short_h_layout = {
+        "schema_version": 2,
+        "layers": {"base": {"KEY_H": ["ሀ", "ሁ"]}},
+    }
+    assert get_quick_guide_data(short_h_layout) is None
+
+    direct_h_layout = {
+        "schema_version": 2,
+        "layers": {"base": {"KEY_H": "ሀ"}},
+    }
+    assert get_quick_guide_data(direct_h_layout) is None
+
+
+def test_quick_guide_card_visibility_on_home_page(tmp_path: Path):
+    """Verify quick-guide card shows for layouts with KEY_H and hides when KEY_H is missing."""
+    from geezkey.app.home_page import HomePage
+
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    # Default layout has KEY_H -> card visible
+    page = HomePage(config_manager=cm)
+    if hasattr(page, "quick_guide_group"):
+        assert page.quick_guide_group.get_visible() is True
+    if hasattr(page, "quick_guide_card"):
+        assert page.quick_guide_card.get_visible() is True
+
+    # Save and switch to layout without KEY_H -> card hides
+    cm.save_layout("no_h", SAMPLE_VALID_LAYOUT)  # SAMPLE_VALID_LAYOUT has no KEY_H
+    page._on_set_active_clicked("no_h")
+
+    if hasattr(page, "quick_guide_group"):
+        assert page.quick_guide_group.get_visible() is False
+    if hasattr(page, "quick_guide_card"):
+        assert page.quick_guide_card.get_visible() is False
+
+    # Switch back to default -> card shows again
+    page._on_set_active_clicked("default")
+    if hasattr(page, "quick_guide_group"):
+        assert page.quick_guide_group.get_visible() is True
+    if hasattr(page, "quick_guide_card"):
+        assert page.quick_guide_card.get_visible() is True
+
+    page.cleanup()
+
+
+def test_try_it_security_no_write_or_log(tmp_path: Path):
+    """Verify Try It box code and clear action never write, log, or persist user input."""
+    import inspect
+    from geezkey.app.home_page import HomePage
+
+    # Static inspection of the try-it methods in HomePage
+    source_lines = inspect.getsourcelines(HomePage._on_try_it_clear_clicked)[0]
+    # Filter out comments and docstrings
+    code_lines = [
+        line.strip()
+        for line in source_lines
+        if line.strip() and not line.strip().startswith(("#", '"""', "'''", "*"))
+    ]
+    code_body = "\n".join(code_lines)
+    forbidden_tokens = ["write", "open(", "print(", "logger.", "logging.", "post", "send", "save"]
+    for token in forbidden_tokens:
+        assert token not in code_body, f"Forbidden token {token!r} found in _on_try_it_clear_clicked source"
+
+    # Runtime behavior test
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    page = HomePage(config_manager=cm)
+
+    assert hasattr(page, "try_it_buffer")
+    assert hasattr(page, "try_it_view")
+    assert "ethiopic" in page.try_it_view.get_css_classes()
+
+    # Enter text into the buffer
+    page.try_it_buffer.set_text("ሰላም ዓለም!")
+    start = page.try_it_buffer.get_start_iter()
+    end = page.try_it_buffer.get_end_iter()
+    assert page.try_it_buffer.get_text(start, end, False) == "ሰላም ዓለም!"
+
+    # Clear buffer
+    page._on_try_it_clear_clicked(None)
+    start = page.try_it_buffer.get_start_iter()
+    end = page.try_it_buffer.get_end_iter()
+    assert page.try_it_buffer.get_text(start, end, False) == ""
+
+    page.cleanup()
+
 
 

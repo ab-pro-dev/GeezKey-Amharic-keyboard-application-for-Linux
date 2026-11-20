@@ -71,6 +71,42 @@ def get_app_version(pyproject_path: Path | None = None) -> str:
     return "unknown"
 
 
+def get_app_logo_image(pixel_size: int = 128) -> Gtk.Image:
+    """Return a Gtk.Image displaying the GeezKey application logo."""
+    try:
+        from gi.repository import Gdk
+        display = Gdk.Display.get_default()
+        if display is not None:
+            theme = Gtk.IconTheme.get_for_display(display)
+            for icon_name in ("org.geezkey.GeezKey", "geezkey"):
+                if theme.has_icon(icon_name):
+                    img = Gtk.Image.new_from_icon_name(icon_name)
+                    img.set_pixel_size(pixel_size)
+                    return img
+    except Exception:
+        pass
+
+    candidates = [
+        Path(__file__).resolve().parents[1] / "data" / "icons" / "org.geezkey.GeezKey.png",
+        Path(__file__).resolve().parents[1] / "data" / "icons" / "hicolor" / "128x128" / "apps" / "org.geezkey.GeezKey.png",
+        Path(__file__).resolve().parents[3] / "packaging" / "icons" / "hicolor" / "128x128" / "apps" / "org.geezkey.GeezKey.png",
+        Path(__file__).resolve().parents[1] / "data" / "icons" / "geezkey_128.png",
+        Path(__file__).resolve().parents[1] / "data" / "icons" / "geezkey.png",
+        Path(__file__).resolve().parents[1] / "data" / "icons" / "hicolor" / "128x128" / "apps" / "geezkey.png",
+        Path(__file__).resolve().parents[3] / "packaging" / "icons" / "hicolor" / "128x128" / "apps" / "geezkey.png",
+        Path(__file__).resolve().parents[3] / "Icon" / "Geez Keyboard Linux Emblem.png",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            img = Gtk.Image.new_from_file(str(candidate))
+            img.set_pixel_size(pixel_size)
+            return img
+
+    img = Gtk.Image.new_from_icon_name("input-keyboard-symbolic")
+    img.set_pixel_size(pixel_size)
+    return img
+
+
 if HAS_ADW:
 
     class AboutPage(Adw.PreferencesPage):
@@ -83,6 +119,17 @@ if HAS_ADW:
 
         def _build_ui(self) -> None:
             version = get_app_version()
+
+            # Group 0: Application Branding Header
+            header_group = Adw.PreferencesGroup()
+            logo_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            logo_box.set_halign(Gtk.Align.CENTER)
+            logo_box.set_margin_top(16)
+            logo_box.set_margin_bottom(8)
+            logo_img = get_app_logo_image(128)
+            logo_box.append(logo_img)
+            header_group.add(logo_box)
+            self.add(header_group)
 
             # Group 1: Application Information
             app_group = Adw.PreferencesGroup(
@@ -139,6 +186,10 @@ else:
 
         def _build_ui(self) -> None:
             version = get_app_version()
+
+            logo_img = get_app_logo_image(96)
+            logo_img.set_halign(Gtk.Align.START)
+            self.append(logo_img)
 
             title = Gtk.Label(label=APP_NAME, halign=Gtk.Align.START)
             title.add_css_class("title-1")

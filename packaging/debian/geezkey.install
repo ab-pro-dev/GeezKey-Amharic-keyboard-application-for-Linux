@@ -1,2 +1,5 @@
 packaging/ibus/geezkey.xml usr/share/ibus/component/
-packaging/geezkey.desktop usr/share/applications/
+packaging/org.geezkey.GeezKey.desktop usr/share/applications/
+packaging/icons/hicolor/* usr/share/icons/hicolor/
+packaging/icons/geezkey.png usr/share/pixmaps/
+packaging/icons/org.geezkey.GeezKey.png usr/share/pixmaps/

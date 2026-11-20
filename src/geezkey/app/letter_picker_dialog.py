@@ -136,6 +136,7 @@ class FamilyPickerDialog(Gtk.Window):
             forms_lbl = Gtk.Label(label=forms_str)
             forms_lbl.set_halign(Gtk.Align.START)
             forms_lbl.add_css_class("title-3")
+            forms_lbl.add_css_class("ethiopic")
 
             box.append(name_lbl)
             box.append(forms_lbl)
@@ -219,6 +220,7 @@ class SingleLetterPickerDialog(Gtk.Window):
                 lbl_idx.add_css_class("dim-label")
                 lbl_ch = Gtk.Label(label=ch)
                 lbl_ch.add_css_class("title-3")
+                lbl_ch.add_css_class("ethiopic")
                 btn_box.append(lbl_idx)
                 btn_box.append(lbl_ch)
                 btn.set_child(btn_box)
@@ -297,6 +299,7 @@ class SingleLetterPickerDialog(Gtk.Window):
                 l_idx.add_css_class("dim-label")
                 l_ch = Gtk.Label(label=ch)
                 l_ch.add_css_class("title-4")
+                l_ch.add_css_class("ethiopic")
                 bbox.append(l_idx)
                 bbox.append(l_ch)
                 btn.set_child(bbox)
@@ -389,6 +392,7 @@ class DirectEntryPickerDialog(Gtk.Window):
             ch_lbl = Gtk.Label(label=ch)
             ch_lbl.set_size_request(36, -1)
             ch_lbl.add_css_class("title-2")
+            ch_lbl.add_css_class("ethiopic")
 
             cp_val = f"U+{ord(ch):04X}"
             desc_lbl = Gtk.Label(label=f"{name} ({cp_val})", halign=Gtk.Align.START)

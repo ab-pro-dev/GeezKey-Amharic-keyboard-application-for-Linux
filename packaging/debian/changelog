@@ -1,3 +1,41 @@
+geezkey (1.2.0~alpha2-3) UNRELEASED; urgency=low
+
+  * Fix dark mode background by removing static window_bg_color overrides.
+  * Restore native Libadwaita theme color resolution for light and dark.
+  * Ensure selected header tab renders with solid indigo and white text.
+  * Add offscreen pixel proof test script (scripts/render_check.py).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 21:30:00 +0300
+
+geezkey (1.2.0~alpha2-2) UNRELEASED; urgency=low
+
+  * Fix system theme tracking on plain GTK via Gio.Settings watcher.
+  * Ensure selected header tab is visible with indigo background and white text.
+  * Unify card surfaces, Try it visible border, and key chart contrast.
+  * Dock identity: org.geezkey.GeezKey.desktop, StartupWMClass, icon caches.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 16:30:00 +0300
+
+geezkey (1.2.0~alpha2-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha2.
+  * System theme integration (live follow system dark/light mode).
+  * High contrast indigo text (#A5B4FC / #4338CA) and filled styling.
+  * Selected header tab highlight in Adw and GTK view switchers.
+  * Scaled Ethiopic typography (~1.4x) across UI components.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 15:45:00 +0300
+
+geezkey (1.2.0~alpha1-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha1.
+  * Modern indigo accent UI redesign with solid light and dark theme styling.
+  * Responsive header bar with application logo and dynamic title visibility.
+  * Quick guide card displaying active vowel combination chart for KEY_H.
+  * Interactive Try It scratchpad for instant live typing testing.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 15:00:00 +0300
+
 geezkey (1.1.0~rc1-1) UNRELEASED; urgency=low
 
   * Release candidate 1.1.0~rc1.

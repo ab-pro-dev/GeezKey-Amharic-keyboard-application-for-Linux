@@ -16,7 +16,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gtk
+from gi.repository import Gio, Gtk
 
 from geezkey.core.compose_settings import (
     DEFAULT_COMPOSE_TIMEOUT_MS,
@@ -122,6 +122,47 @@ def save_preference(config_manager: ConfigManager, key: str, value: Any) -> None
         pass
 
 
+def is_system_dark() -> bool:
+    """Detect whether system theme / GNOME preference is dark mode."""
+    try:
+        source = Gio.SettingsSchemaSource.get_default()
+        if source and source.lookup("org.gnome.desktop.interface", True):
+            settings = Gio.Settings(schema_id="org.gnome.desktop.interface")
+            scheme = settings.get_string("color-scheme")
+            if scheme == "prefer-dark":
+                return True
+            if scheme == "prefer-light":
+                return False
+            gtk_theme = settings.get_string("gtk-theme") or ""
+            return "dark" in gtk_theme.lower()
+    except Exception:
+        pass
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            theme_name = settings.get_property("gtk-theme-name") or ""
+            return "dark" in theme_name.lower()
+    except Exception:
+        pass
+    return False
+
+
+def is_dark_mode_active() -> bool:
+    """Check if the current active color scheme is dark (supports Adw and GTK)."""
+    if HAS_ADW:
+        try:
+            return Adw.StyleManager.get_default().get_dark()
+        except Exception:
+            return False
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            return bool(settings.get_property("gtk-application-prefer-dark-theme"))
+    except Exception:
+        pass
+    return is_system_dark()
+
+
 def apply_theme(theme: str) -> None:
     """Apply the specified color scheme to the application."""
     norm_theme = validate_theme_choice(theme)
@@ -144,6 +185,10 @@ def apply_theme(theme: str) -> None:
                     settings.set_property("gtk-application-prefer-dark-theme", True)
                 elif norm_theme == "light":
                     settings.set_property("gtk-application-prefer-dark-theme", False)
+                else:
+                    settings.set_property(
+                        "gtk-application-prefer-dark-theme", is_system_dark()
+                    )
         except Exception:
             pass
 
@@ -232,6 +277,9 @@ if HAS_ADW:
             theme = INDEX_THEME_MAP.get(idx, "system")
             save_preference(self.config_manager, "theme", theme)
             apply_theme(theme)
+            root = self.get_root() if hasattr(self, "get_root") else None
+            if root is not None and hasattr(root, "_update_theme_class"):
+                root._update_theme_class()
 
         def _on_osk_changed(self, row: Adw.SwitchRow, _param: Any) -> None:
             if self._loading:
@@ -332,6 +380,9 @@ else:
             theme = INDEX_THEME_MAP.get(idx, "system")
             save_preference(self.config_manager, "theme", theme)
             apply_theme(theme)
+            root = self.get_root() if hasattr(self, "get_root") else None
+            if root is not None and hasattr(root, "_update_theme_class"):
+                root._update_theme_class()
 
         def _on_osk_changed(self, switch: Gtk.Switch, _param: Any) -> None:
             if self._loading:

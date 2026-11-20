@@ -17,13 +17,14 @@ except (ValueError, ImportError):
 
 from gi.repository import Gtk
 
-from geezkey.app.about_page import AboutPage
+from geezkey.app.about_page import AboutPage, get_app_logo_image, get_app_version
 from geezkey.app.assignments_page import AssignmentsPage
 from geezkey.app.home_page import HomePage
 from geezkey.app.layout_page import LayoutPage
 from geezkey.app.preferences_page import (
     PreferencesPage,
     apply_theme,
+    is_dark_mode_active,
     load_preferences,
 )
 from geezkey.app.shortcuts_page import ShortcutsPage
@@ -40,16 +41,53 @@ if HAS_ADW:
         def __init__(self, application: Adw.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
+            self.set_icon_name(APP_ID)
             self.set_default_size(1100, 780)
 
             toolbar_view = Adw.ToolbarView()
             header = Adw.HeaderBar()
 
+            brand_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            brand_box.set_valign(Gtk.Align.CENTER)
+            header_logo = get_app_logo_image(24)
+            header_logo.set_valign(Gtk.Align.CENTER)
+            brand_box.append(header_logo)
+
+            self.header_title_label = Gtk.Label(label="GeezKey")
+            self.header_title_label.add_css_class("app-header-title")
+            self.header_title_label.set_valign(Gtk.Align.CENTER)
+            brand_box.append(self.header_title_label)
+
+            getattr(header, "pack_start")(brand_box)
+
             stack = Adw.ViewStack()
             config_manager = ConfigManager()
+            self.config_manager = config_manager
 
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))
+
+            sm = Adw.StyleManager.get_default()
+            sm.connect("notify::dark", lambda *_: self._update_theme_class())
+
+            self._gnome_settings = None
+            try:
+                source = Gio.SettingsSchemaSource.get_default()
+                if source and source.lookup("org.gnome.desktop.interface", True):
+                    self._gnome_settings = Gio.Settings(schema_id="org.gnome.desktop.interface")
+
+                    def _on_gnome_system_theme_changed(*_: Any) -> None:
+                        current_prefs = load_preferences(self.config_manager)
+                        if current_prefs.get("theme", "system") == "system":
+                            apply_theme("system")
+                            self._update_theme_class()
+
+                    self._gnome_settings.connect("changed::color-scheme", _on_gnome_system_theme_changed)
+                    self._gnome_settings.connect("changed::gtk-theme", _on_gnome_system_theme_changed)
+            except Exception:
+                self._gnome_settings = None
+
+            self._update_theme_class()
 
             def on_layout_changed(layout_key: str) -> None:
                 if hasattr(self, "layout_page") and hasattr(self.layout_page, "reload_layout"):
@@ -146,6 +184,28 @@ if HAS_ADW:
 
             self.set_content(toolbar_view)
 
+            try:
+                bp = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 900px"))
+                bp.add_setter(self.header_title_label, "visible", False)
+                self.add_breakpoint(bp)
+            except Exception:
+                pass
+
+        def _update_theme_class(self) -> None:
+            """Synchronize 'dark' and 'light' CSS classes with current active color scheme."""
+            try:
+                sm = Adw.StyleManager.get_default()
+                is_dark = sm.get_dark()
+            except Exception:
+                is_dark = False
+
+            if is_dark:
+                self.remove_css_class("light")
+                self.add_css_class("dark")
+            else:
+                self.remove_css_class("dark")
+                self.add_css_class("light")
+
     class GeezKeyApplication(Adw.Application):
         """Adwaita application shell."""
 
@@ -166,16 +226,54 @@ else:
         def __init__(self, application: Gtk.Application, **kwargs: Any) -> None:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
+            self.set_icon_name(APP_ID)
             self.set_default_size(1100, 780)
 
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             header = Gtk.HeaderBar()
 
+            brand_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            brand_box.set_valign(Gtk.Align.CENTER)
+            header_logo = get_app_logo_image(24)
+            header_logo.set_valign(Gtk.Align.CENTER)
+            brand_box.append(header_logo)
+
+            self.header_title_label = Gtk.Label(label="GeezKey")
+            self.header_title_label.add_css_class("app-header-title")
+            self.header_title_label.set_valign(Gtk.Align.CENTER)
+            brand_box.append(self.header_title_label)
+
+            getattr(header, "pack_start")(brand_box)
+
             stack = Gtk.Stack()
             config_manager = ConfigManager()
+            self.config_manager = config_manager
 
             prefs = load_preferences(config_manager)
             apply_theme(prefs.get("theme", "system"))
+
+            settings = Gtk.Settings.get_default()
+            if settings is not None:
+                settings.connect("notify::gtk-application-prefer-dark-theme", lambda *_: self._update_theme_class())
+                settings.connect("notify::gtk-theme-name", lambda *_: self._update_theme_class())
+
+            self._gnome_settings = None
+            try:
+                source = Gio.SettingsSchemaSource.get_default()
+                if source and source.lookup("org.gnome.desktop.interface", True):
+                    self._gnome_settings = Gio.Settings(schema_id="org.gnome.desktop.interface")
+                    def _on_gnome_system_theme_changed(*_: Any) -> None:
+                        current_prefs = load_preferences(self.config_manager)
+                        if current_prefs.get("theme", "system") == "system":
+                            apply_theme("system")
+                            self._update_theme_class()
+
+                    self._gnome_settings.connect("changed::color-scheme", _on_gnome_system_theme_changed)
+                    self._gnome_settings.connect("changed::gtk-theme", _on_gnome_system_theme_changed)
+            except Exception:
+                self._gnome_settings = None
+
+            self._update_theme_class()
 
             def on_layout_changed(layout_key: str) -> None:
                 if hasattr(self, "layout_page") and hasattr(self.layout_page, "reload_layout"):
@@ -246,6 +344,28 @@ else:
             box.append(stack)
 
             self.set_child(box)
+
+            def on_notify_surface(w: Gtk.Window, _param: Any) -> None:
+                surf = w.get_surface()
+                if surf is not None:
+                    def on_width(s: Any, _p: Any) -> None:
+                        if hasattr(self, "header_title_label"):
+                            self.header_title_label.set_visible(w.get_width() >= 900)
+                    surf.connect("notify::width", on_width)
+                    if hasattr(self, "header_title_label"):
+                        self.header_title_label.set_visible(w.get_width() >= 900)
+
+            self.connect("notify::surface", on_notify_surface)
+
+        def _update_theme_class(self) -> None:
+            """Synchronize 'dark' and 'light' CSS classes with current active color scheme."""
+            is_dark = is_dark_mode_active()
+            if is_dark:
+                self.remove_css_class("light")
+                self.add_css_class("dark")
+            else:
+                self.remove_css_class("dark")
+                self.add_css_class("light")
 
     class GeezKeyApplication(Gtk.Application):
         """Plain GTK 4 application shell fallback."""

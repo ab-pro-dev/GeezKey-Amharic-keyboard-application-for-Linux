@@ -1,0 +1,267 @@
+/* GeezKey Global Application Stylesheet */
+
+/* Primary brand colours */
+@define-color primary_indigo #4F46E5;
+@define-color primary_indigo_hover #4338CA;
+@define-color primary_indigo_active #3730A3;
+
+/* Libadwaita accent override */
+@define-color accent_color #4F46E5;
+@define-color accent_bg_color #4F46E5;
+@define-color accent_fg_color #FFFFFF;
+
+/* Indigo text variables: dark #A5B4FC, light #4338CA */
+@define-color indigo_text_light #4338CA;
+@define-color indigo_text_dark #A5B4FC;
+@define-color indigo_text #4338CA;
+
+/* Surface and card colours using theme variables */
+@define-color surface @window_bg_color;
+@define-color card_background @card_bg_color;
+@define-color card_border alpha(currentColor, 0.14);
+@define-color app_text @window_fg_color;
+@define-color muted_text alpha(currentColor, 0.65);
+
+@media (prefers-color-scheme: dark) {
+    @define-color indigo_text #A5B4FC;
+}
+
+/* Base window & content styling: solid, non-transparent background */
+window,
+window.background {
+    background-color: @window_bg_color;
+    color: @window_fg_color;
+}
+
+/* Light theme text and accents */
+window.light label.accent,
+window.light .accent-label,
+window.light .indigo-text,
+window.light link,
+window.light a {
+    color: #4338CA;
+}
+
+/* Dark theme text and accents */
+window.dark label.accent,
+window.dark .accent-label,
+window.dark .indigo-text,
+window.dark link,
+window.dark a {
+    color: #A5B4FC;
+}
+
+/* Generic fallbacks for accent and indigo text */
+label.accent,
+.accent-label,
+.indigo-text,
+link,
+a {
+    color: @indigo_text;
+}
+
+/* ONE card style: theme card colour, 1 px theme border, 12 px radius */
+.status-card,
+.quick-guide-card,
+.try-it-card,
+list.boxed-list,
+.card {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.14);
+    border-radius: 12px;
+    color: @window_fg_color;
+}
+
+/* Individual list rows in boxed list keep clean transparent background and inherit card color */
+list.boxed-list > row {
+    border-radius: 0;
+    border-bottom: 1px solid alpha(currentColor, 0.08);
+}
+
+list.boxed-list > row:last-child {
+    border-bottom: none;
+}
+
+/* Status cards base layout */
+.status-card {
+    padding: 16px 18px;
+    margin: 4px;
+}
+
+.status-card-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: alpha(currentColor, 0.70);
+}
+
+.status-card-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: @window_fg_color;
+}
+
+.status-card-desc {
+    font-size: 0.8rem;
+    margin-top: 4px;
+    color: alpha(currentColor, 0.70);
+}
+
+/* Quick guide card base layout */
+.quick-guide-card {
+    padding: 14px 18px;
+    margin: 4px;
+}
+
+.quick-guide-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: @window_fg_color;
+}
+
+.quick-guide-item {
+    font-size: 0.95rem;
+}
+
+/* Try it card base layout */
+.try-it-card {
+    padding: 16px 18px;
+    margin: 4px;
+}
+
+.try-it-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: @window_fg_color;
+}
+
+.try-it-hint {
+    font-size: 0.8rem;
+    margin-bottom: 8px;
+    color: alpha(currentColor, 0.70);
+}
+
+/* The Try it text box with visible border in both light and dark modes */
+.try-it-view {
+    border: 1px solid alpha(currentColor, 0.20);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background-color: @view_bg_color;
+    color: @view_fg_color;
+}
+
+/* Key chart key buttons */
+button.keyboard-key,
+.keyboard-key {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.22);
+    border-radius: 6px;
+    color: @window_fg_color;
+    box-shadow: 0 1px 2px alpha(currentColor, 0.05);
+}
+
+button.keyboard-key:hover,
+.keyboard-key:hover {
+    background-color: alpha(currentColor, 0.08);
+    border-color: alpha(currentColor, 0.32);
+}
+
+button.keyboard-key:disabled,
+.keyboard-key:disabled {
+    opacity: 1.0;
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.20);
+    color: @window_fg_color;
+}
+
+/* Small labels (Tab, Caps, Shift, Ctrl, Backspace, Enter, Latin keys) */
+.key-latin-label,
+.keyboard-key .key-latin-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: alpha(currentColor, 0.80);
+}
+
+.keyboard-key:disabled .key-latin-label {
+    opacity: 1.0;
+    color: alpha(currentColor, 0.80);
+}
+
+/* Ethiopic script font styling: ~1.4x larger than nearby Latin text */
+.ethiopic {
+    font-family: "Noto Sans Ethiopic", "Abyssinica SIL", sans-serif;
+    font-size: 1.4em;
+}
+
+/* Selected tab: in BOTH themes it must be visible: indigo background (#4F46E5), white text and icon */
+viewswitcher button:checked,
+viewswitcher button.toggle:checked,
+viewswitcher button.flat:checked,
+viewswitcher button.flat.toggle:checked,
+headerbar viewswitcher button:checked,
+headerbar viewswitcher button.toggle:checked,
+headerbar viewswitcher button.flat:checked,
+headerbar viewswitcher button.flat.toggle:checked,
+headerbar > windowhandle > box viewswitcher > button.toggle:checked,
+stackswitcher button:checked,
+headerbar stackswitcher button:checked {
+    background: #4F46E5;
+    background-color: #4F46E5;
+    color: #FFFFFF;
+    border-radius: 8px;
+}
+
+viewswitcher button:checked label,
+viewswitcher button:checked image,
+viewswitcher button:checked > stack > box label,
+viewswitcher button:checked > stack > box image,
+headerbar viewswitcher button:checked label,
+headerbar viewswitcher button:checked image,
+headerbar viewswitcher button:checked > stack > box label,
+headerbar viewswitcher button:checked > stack > box image,
+stackswitcher button:checked label,
+stackswitcher button:checked image,
+headerbar stackswitcher button:checked label,
+headerbar stackswitcher button:checked image {
+    color: #FFFFFF;
+}
+
+viewswitcher button:checked:hover,
+stackswitcher button:checked:hover {
+    background: #4338CA;
+    background-color: #4338CA;
+    color: #FFFFFF;
+}
+
+/* Unselected header switcher tabs: semi-transparent or muted text, no coloured background */
+viewswitcher button:not(:checked),
+stackswitcher button:not(:checked) {
+    background: transparent;
+    background-color: transparent;
+    border-radius: 8px;
+    color: @window_fg_color;
+}
+
+/* Filled elements with primary indigo #4F46E5; text: white */
+button.suggested-action,
+button.accent,
+switch:checked {
+    background: #4F46E5;
+    background-color: #4F46E5;
+    color: #FFFFFF;
+}
+
+button.suggested-action:hover,
+button.accent:hover {
+    background: #4338CA;
+    background-color: #4338CA;
+    color: #FFFFFF;
+}
+
+/* Header bar branding */
+.app-header-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-left: 4px;
+}

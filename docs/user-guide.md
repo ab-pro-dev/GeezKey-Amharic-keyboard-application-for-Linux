@@ -104,7 +104,7 @@ Configures application behavior and appearance:
 - **Launch on Login**: Enables or disables background startup by managing `~/.config/autostart/geezkey.desktop`.
 
 ### 6. About
-Displays version information (`1.1.0rc1`), application description, MIT license reference, and links to documentation and the source repository.
+Displays version information (`1.2.0~alpha2`), application description, MIT license reference, and links to documentation and the source repository.
 
 ---
 
@@ -235,7 +235,6 @@ The following environments have **not** been tested:
 
 - **Labialized letters**: Typing for the labialized "w" letters (for example ጓ ቋ ኳ ሏ ሟ ሷ ቧ) is not implemented yet (the layout file format already has room for the "w" series).
 - **Fixed vowel keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be edited in the UI.
-- **No application icon**: The application does not yet bundle custom icon artwork and uses generic system/settings icons.
 - **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
 - **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
 - **Shortcuts page**: The Shortcuts page configures GNOME's desktop-wide input switching shortcut (`org.gnome.desktop.wm.keybindings switch-input-source`). It only works on GNOME and has no effect on other desktop environments.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geezkey"
-version = "1.1.0rc1"
+version = "1.2.0a2"
 requires-python = ">=3.11"
 dependencies = []
 
@@ -22,6 +22,8 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "geezkey.core" = ["data/*.json"]
+"geezkey" = ["data/icons/*.png", "data/icons/*/*/*/*.png"]
+"geezkey.app" = ["style.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

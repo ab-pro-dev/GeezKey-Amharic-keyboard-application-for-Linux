@@ -263,6 +263,7 @@ class LayoutPage(Gtk.Box):
         base_char = key["base_char"]
 
         btn = Gtk.Button()
+        btn.add_css_class("keyboard-key")
         btn.set_sensitive(False)
         btn.set_can_focus(False)
 
@@ -284,11 +285,13 @@ class LayoutPage(Gtk.Box):
 
         # Latin label
         lbl_latin = Gtk.Label()
-        lbl_latin.set_markup(f"<span size='x-small' alpha='65%'>{label}</span>")
+        lbl_latin.add_css_class("key-latin-label")
+        lbl_latin.set_markup(f"<span size='x-small'>{label}</span>")
         content.append(lbl_latin)
 
         # Amharic character
         lbl_amharic = Gtk.Label()
+        lbl_amharic.add_css_class("ethiopic")
         if base_char:
             lbl_amharic.set_markup(
                 f"<span size='large' weight='bold'>{base_char}</span>"

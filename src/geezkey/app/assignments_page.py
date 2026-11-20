@@ -376,6 +376,7 @@ class AssignmentsPage(Gtk.Box):
         # Direct character display
         self.v2_direct_lbl = Gtk.Label(label="", halign=Gtk.Align.START, visible=False)
         self.v2_direct_lbl.add_css_class("title-3")
+        self.v2_direct_lbl.add_css_class("ethiopic")
         self.v2_editor_container.append(self.v2_direct_lbl)
 
         # Action buttons row
@@ -428,6 +429,7 @@ class AssignmentsPage(Gtk.Box):
         self, evdev_name: str | None, label: str
     ) -> tuple[Gtk.Button, Gtk.Label, Gtk.Label]:
         btn = Gtk.Button()
+        btn.add_css_class("keyboard-key")
         btn.set_can_focus(False)
 
         if evdev_name and evdev_name in ALLOWED_KEYS:
@@ -453,10 +455,12 @@ class AssignmentsPage(Gtk.Box):
         content.set_halign(Gtk.Align.CENTER)
 
         lbl_latin = Gtk.Label()
-        lbl_latin.set_markup(f"<span size='xx-small' alpha='65%'>{label}</span>")
+        lbl_latin.add_css_class("key-latin-label")
+        lbl_latin.set_markup(f"<span size='xx-small'>{label}</span>")
         content.append(lbl_latin)
 
         lbl_amharic = Gtk.Label()
+        lbl_amharic.add_css_class("ethiopic")
         char_val = ""
         if evdev_name:
             entry = self.v2_session.get_entry(self._current_layer, evdev_name)
@@ -546,6 +550,7 @@ class AssignmentsPage(Gtk.Box):
                 lbl_i.add_css_class("dim-label")
                 lbl_c = Gtk.Label(label=ch)
                 lbl_c.add_css_class("title-3")
+                lbl_c.add_css_class("ethiopic")
                 btn_box.append(lbl_i)
                 btn_box.append(lbl_c)
                 btn.set_child(btn_box)
