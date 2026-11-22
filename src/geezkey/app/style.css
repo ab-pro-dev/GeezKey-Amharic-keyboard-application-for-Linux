@@ -72,6 +72,13 @@ list.boxed-list,
     color: @window_fg_color;
 }
 
+.chord-card {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background-color: @card_bg_color;
+    border: 1px solid alpha(currentColor, 0.12);
+}
+
 /* Individual list rows in boxed list keep clean transparent background and inherit card color */
 list.boxed-list > row {
     border-radius: 0;

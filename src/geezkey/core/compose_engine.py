@@ -39,6 +39,7 @@ class ComposeEngine:
     """Pure compose engine translating keystrokes into Ethiopic vowel-combinations."""
 
     def __init__(self, layout: dict[str, Any] | Any) -> None:
+        self.layout: dict[str, Any] = layout if isinstance(layout, dict) else {}
         self._vowels: dict[str, int] = {}
         self._double_press: dict[str, int] = {}
         self._standalone_vowels: list[str] = []

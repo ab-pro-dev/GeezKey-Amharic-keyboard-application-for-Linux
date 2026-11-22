@@ -19,6 +19,8 @@ except (ValueError, ImportError):
 from gi.repository import GLib, Gtk
 
 from geezkey.core.config_manager import ConfigManager
+from geezkey.core.labialized import effective_chords, format_chord_display
+from geezkey.core.layout_manager import get_active_layout
 from geezkey.services.shortcut_service import (
     backup_current_binding,
     detect_conflict,
@@ -197,6 +199,59 @@ def restore_shortcut_default(
     return False, err
 
 
+def build_labialized_flow(config_manager: ConfigManager) -> Gtk.FlowBox:
+    """Build a wrapping FlowBox displaying labialized letter shortcuts."""
+    flow = Gtk.FlowBox()
+    flow.set_selection_mode(Gtk.SelectionMode.NONE)
+    flow.set_max_children_per_line(100)
+    flow.set_min_children_per_line(1)
+    flow.set_column_spacing(8)
+    flow.set_row_spacing(8)
+    flow.set_homogeneous(True)
+
+    try:
+        active_name = get_active_layout(config_manager)
+        layout, _ = config_manager.load_layout(active_name)
+    except Exception:
+        layout = None
+
+    chords = effective_chords(layout)
+
+    def chord_sort_key(item: tuple[str, str]) -> tuple[int, str]:
+        k, _ = item
+        layer = 1 if "alt" in k else 0
+        return (layer, k.split("+")[-1])
+
+    for chord_key, char in sorted(chords.items(), key=chord_sort_key):
+        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        card.add_css_class("card")
+        card.add_css_class("chord-card")
+        card.set_margin_start(2)
+        card.set_margin_end(2)
+        card.set_margin_top(2)
+        card.set_margin_bottom(2)
+
+        lbl_combo = Gtk.Label(label=format_chord_display(chord_key))
+        lbl_combo.set_halign(Gtk.Align.START)
+        lbl_combo.set_margin_start(8)
+        lbl_combo.set_margin_top(4)
+        lbl_combo.set_margin_bottom(4)
+
+        lbl_char = Gtk.Label(label=char)
+        lbl_char.add_css_class("ethiopic")
+        lbl_char.set_halign(Gtk.Align.END)
+        lbl_char.set_hexpand(True)
+        lbl_char.set_margin_end(8)
+        lbl_char.set_margin_top(4)
+        lbl_char.set_margin_bottom(4)
+
+        card.append(lbl_combo)
+        card.append(lbl_char)
+        flow.append(card)
+
+    return flow
+
+
 if HAS_ADW:
 
     class ShortcutsPage(Adw.PreferencesPage):
@@ -280,6 +335,15 @@ if HAS_ADW:
 
             config_group.add(buttons_box)
             self.add(config_group)
+
+            # 3. Labialized Letters Group
+            lab_group = Adw.PreferencesGroup(
+                title="Labialized letters",
+                description="Works while GeezKey Amharic input is on.",
+            )
+            self.labialized_flow = build_labialized_flow(self.config_manager)
+            lab_group.add(self.labialized_flow)
+            self.add(lab_group)
 
             # Initial conflict check
             self._check_conflicts()
@@ -454,6 +518,18 @@ else:
             self.btn_restore.connect("clicked", lambda _: self._on_restore_clicked())
             btn_box.append(self.btn_restore)
             self.append(btn_box)
+
+            # Labialized letters section
+            lab_title = Gtk.Label(label="Labialized letters", halign=Gtk.Align.START)
+            lab_title.add_css_class("title-3")
+            self.append(lab_title)
+
+            lab_note = Gtk.Label(label="Works while GeezKey Amharic input is on.", halign=Gtk.Align.START)
+            lab_note.add_css_class("dim-label")
+            self.append(lab_note)
+
+            self.labialized_flow = build_labialized_flow(self.config_manager)
+            self.append(self.labialized_flow)
 
             self._check_conflicts()
 

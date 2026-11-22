@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 import unicodedata
 
+from geezkey.core.labialized import validate_chord_key, validate_chord_value
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS, ValidationResult
 
 # Permitted top-level keys for v2 layouts
@@ -23,6 +24,7 @@ ALLOWED_TOP_LEVEL_KEYS_V2: frozenset[str] = frozenset({
     "double_press",
     "standalone_vowels",
     "labialized",
+    "chords",
     "layers",
 })
 
@@ -168,6 +170,20 @@ def validate_layout_v2(data: object) -> ValidationResult:
             lab_val = data["labialized"]
             if not isinstance(lab_val, dict):
                 errors.append(f"labialized: must be an object, got {type(lab_val).__name__}")
+
+        # 7.6. chords (optional customizable shortcuts)
+        if "chords" in data:
+            chords_val = data["chords"]
+            if not isinstance(chords_val, dict):
+                errors.append(f"chords: must be an object, got {type(chords_val).__name__}")
+            else:
+                for chord_key, chord_val in chords_val.items():
+                    k_ok, k_err = validate_chord_key(chord_key)
+                    if not k_ok:
+                        errors.append(f"chords: {k_err}")
+                    v_ok, v_err = validate_chord_value(chord_val)
+                    if not v_ok:
+                        errors.append(f"chords.{chord_key}: {v_err}")
 
         # 8. layers
         if "layers" not in data:
