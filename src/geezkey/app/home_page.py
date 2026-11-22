@@ -17,16 +17,18 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, Gtk, Pango
 
 from geezkey.core.compose_settings import read_timeout_ms
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.layout_manager import (
     create_layout,
+    delete_layout,
     export_layout,
     get_active_layout,
     import_layout,
     install_bundled_v2_layout,
+    is_builtin_layout,
     restore_default_layout,
     set_active_layout,
 )
@@ -278,16 +280,21 @@ def _create_status_card(title: str, value: str, desc: str) -> tuple[Gtk.Box, Gtk
 
     t_lbl = Gtk.Label(label=title, halign=Gtk.Align.START)
     t_lbl.add_css_class("status-card-title")
+    t_lbl.set_wrap(True)
     card.append(t_lbl)
 
     v_lbl = Gtk.Label(label=value, halign=Gtk.Align.START)
     v_lbl.add_css_class("status-card-value")
+    v_lbl.set_wrap(True)
+    v_lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
     if is_ethiopic_text(value):
         v_lbl.add_css_class("ethiopic")
     card.append(v_lbl)
 
     d_lbl = Gtk.Label(label=desc, halign=Gtk.Align.START)
     d_lbl.add_css_class("status-card-desc")
+    d_lbl.set_wrap(True)
+    d_lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
     if is_ethiopic_text(desc):
         d_lbl.add_css_class("ethiopic")
     card.append(d_lbl)
@@ -572,6 +579,27 @@ if HAS_ADW:
                         lambda _, name=layout_name: self._on_export_clicked(name),
                     )
                     row.add_suffix(btn_export)
+
+                    btn_delete = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+                    btn_delete.add_css_class("flat")
+                    if is_active:
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "The active layout cannot be deleted. Switch to another layout first."
+                        )
+                    elif is_builtin_layout(layout_name):
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "Built-in layouts cannot be deleted. Use Restore Default instead."
+                        )
+                    else:
+                        btn_delete.set_sensitive(True)
+                        btn_delete.set_tooltip_text("Delete layout")
+                        btn_delete.connect(
+                            "clicked",
+                            lambda _, name=layout_name: self._on_delete_layout_clicked(name),
+                        )
+                    row.add_suffix(btn_delete)
 
                     self.layouts_group.add(row)
                     self._layout_rows.append(row)
@@ -903,6 +931,102 @@ if HAS_ADW:
             else:
                 self.set_status_message(res.message, is_error=True)
 
+        def _on_delete_layout_clicked(self, name: str) -> None:
+            parent = self.get_root() if hasattr(self, "get_root") else None
+            win = parent if isinstance(parent, Gtk.Window) else None
+
+            heading = f"Delete layout '{name}'?"
+            body = "It will be moved to the Trash."
+
+            if hasattr(Adw, "AlertDialog"):
+                dialog = Adw.AlertDialog(
+                    heading=heading,
+                    body=body,
+                )
+                dialog.add_response("cancel", "Cancel")
+                dialog.add_response("delete", "Delete")
+                dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+                dialog.set_default_response("cancel")
+                dialog.set_close_response("cancel")
+
+                def on_response(_d: Any, response: str) -> None:
+                    if response == "delete":
+                        self._perform_delete_layout(name)
+
+                dialog.connect("response", on_response)
+                dialog.present(win)
+            elif hasattr(Gtk, "AlertDialog"):
+                alert = Gtk.AlertDialog(
+                    message=heading,
+                    detail=body,
+                    buttons=["Cancel", "Delete"],
+                    cancel_button=0,
+                    default_button=0,
+                )
+
+                def on_alert_finish(dialog: Gtk.AlertDialog, result: Any) -> None:
+                    try:
+                        if dialog.choose_finish(result) == 1:
+                            self._perform_delete_layout(name)
+                    except Exception:
+                        pass
+
+                alert.choose(win, None, on_alert_finish)
+            else:
+                self._show_delete_confirmation_dialog(name, parent=win)
+
+        def _perform_delete_layout(self, name: str) -> None:
+            res = delete_layout(self.config_manager, name)
+            if res.ok:
+                msg = f"Layout '{name}' deleted"
+                self.set_status_message(msg, is_error=False)
+                self.refresh_layouts_list()
+                parent = self.get_root() if hasattr(self, "get_root") else None
+                win = parent if isinstance(parent, Gtk.Window) else None
+                if win and hasattr(win, "add_toast") and hasattr(Adw, "Toast"):
+                    win.add_toast(Adw.Toast.new(msg))
+            else:
+                self.set_status_message(res.message, is_error=True)
+
+        def _show_delete_confirmation_dialog(
+            self, name: str, parent: Gtk.Window | None = None
+        ) -> None:
+            dialog = Gtk.Window(title="Delete Layout", modal=True, transient_for=parent)
+            dialog.set_default_size(360, 150)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.set_margin_top(16)
+            box.set_margin_bottom(16)
+            box.set_margin_start(16)
+            box.set_margin_end(16)
+
+            lbl_head = Gtk.Label(label=f"Delete layout '{name}'?", halign=Gtk.Align.START)
+            lbl_head.add_css_class("heading")
+            box.append(lbl_head)
+
+            lbl_body = Gtk.Label(label="It will be moved to the Trash.", halign=Gtk.Align.START)
+            box.append(lbl_body)
+
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_box.set_halign(Gtk.Align.END)
+
+            cancel_btn = Gtk.Button(label="Cancel")
+            cancel_btn.connect("clicked", lambda _: dialog.close())
+            btn_box.append(cancel_btn)
+
+            del_btn = Gtk.Button(label="Delete")
+            del_btn.add_css_class("destructive-action")
+
+            def on_del(_: Any) -> None:
+                dialog.close()
+                self._perform_delete_layout(name)
+
+            del_btn.connect("clicked", on_del)
+            btn_box.append(del_btn)
+
+            box.append(btn_box)
+            dialog.set_child(box)
+            dialog.present()
+
         def _show_text_entry_dialog(
             self,
             title: str,
@@ -1203,6 +1327,27 @@ else:
                     )
                     row_box.append(btn_export)
 
+                    btn_delete = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+                    btn_delete.add_css_class("flat")
+                    if is_active:
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "The active layout cannot be deleted. Switch to another layout first."
+                        )
+                    elif is_builtin_layout(layout_name):
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "Built-in layouts cannot be deleted. Use Restore Default instead."
+                        )
+                    else:
+                        btn_delete.set_sensitive(True)
+                        btn_delete.set_tooltip_text("Delete layout")
+                        btn_delete.connect(
+                            "clicked",
+                            lambda _, name=layout_name: self._on_delete_layout_clicked(name),
+                        )
+                    row_box.append(btn_delete)
+
                     self.layouts_box.append(row_box)
                     self._layout_rows.append(row_box)
             else:
@@ -1467,6 +1612,102 @@ else:
                     self.on_layout_changed("default")
             else:
                 self.set_status_message(res.message, is_error=True)
+
+        def _on_delete_layout_clicked(self, name: str) -> None:
+            parent = self.get_root() if hasattr(self, "get_root") else None
+            win = parent if isinstance(parent, Gtk.Window) else None
+
+            heading = f"Delete layout '{name}'?"
+            body = "It will be moved to the Trash."
+
+            if hasattr(Adw, "AlertDialog"):
+                dialog = Adw.AlertDialog(
+                    heading=heading,
+                    body=body,
+                )
+                dialog.add_response("cancel", "Cancel")
+                dialog.add_response("delete", "Delete")
+                dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+                dialog.set_default_response("cancel")
+                dialog.set_close_response("cancel")
+
+                def on_response(_d: Any, response: str) -> None:
+                    if response == "delete":
+                        self._perform_delete_layout(name)
+
+                dialog.connect("response", on_response)
+                dialog.present(win)
+            elif hasattr(Gtk, "AlertDialog"):
+                alert = Gtk.AlertDialog(
+                    message=heading,
+                    detail=body,
+                    buttons=["Cancel", "Delete"],
+                    cancel_button=0,
+                    default_button=0,
+                )
+
+                def on_alert_finish(dialog: Gtk.AlertDialog, result: Any) -> None:
+                    try:
+                        if dialog.choose_finish(result) == 1:
+                            self._perform_delete_layout(name)
+                    except Exception:
+                        pass
+
+                alert.choose(win, None, on_alert_finish)
+            else:
+                self._show_delete_confirmation_dialog(name, parent=win)
+
+        def _perform_delete_layout(self, name: str) -> None:
+            res = delete_layout(self.config_manager, name)
+            if res.ok:
+                msg = f"Layout '{name}' deleted"
+                self.set_status_message(msg, is_error=False)
+                self.refresh_layouts_list()
+                parent = self.get_root() if hasattr(self, "get_root") else None
+                win = parent if isinstance(parent, Gtk.Window) else None
+                if win and hasattr(win, "add_toast") and hasattr(Adw, "Toast"):
+                    win.add_toast(Adw.Toast.new(msg))
+            else:
+                self.set_status_message(res.message, is_error=True)
+
+        def _show_delete_confirmation_dialog(
+            self, name: str, parent: Gtk.Window | None = None
+        ) -> None:
+            dialog = Gtk.Window(title="Delete Layout", modal=True, transient_for=parent)
+            dialog.set_default_size(360, 150)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.set_margin_top(16)
+            box.set_margin_bottom(16)
+            box.set_margin_start(16)
+            box.set_margin_end(16)
+
+            lbl_head = Gtk.Label(label=f"Delete layout '{name}'?", halign=Gtk.Align.START)
+            lbl_head.add_css_class("heading")
+            box.append(lbl_head)
+
+            lbl_body = Gtk.Label(label="It will be moved to the Trash.", halign=Gtk.Align.START)
+            box.append(lbl_body)
+
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_box.set_halign(Gtk.Align.END)
+
+            cancel_btn = Gtk.Button(label="Cancel")
+            cancel_btn.connect("clicked", lambda _: dialog.close())
+            btn_box.append(cancel_btn)
+
+            del_btn = Gtk.Button(label="Delete")
+            del_btn.add_css_class("destructive-action")
+
+            def on_del(_: Any) -> None:
+                dialog.close()
+                self._perform_delete_layout(name)
+
+            del_btn.connect("clicked", on_del)
+            btn_box.append(del_btn)
+
+            box.append(btn_box)
+            dialog.set_child(box)
+            dialog.present()
 
         def _show_text_entry_dialog(
             self,

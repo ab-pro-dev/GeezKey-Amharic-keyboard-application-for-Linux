@@ -497,7 +497,7 @@ class AssignmentsPage(Gtk.Box):
         legend_box = Gtk.FlowBox()
         legend_box.set_selection_mode(Gtk.SelectionMode.NONE)
         legend_box.set_max_children_per_line(4)
-        legend_box.set_min_children_per_line(2)
+        legend_box.set_min_children_per_line(1)
         legend_box.set_column_spacing(12)
         legend_box.set_row_spacing(4)
         legend_box.set_halign(Gtk.Align.CENTER)

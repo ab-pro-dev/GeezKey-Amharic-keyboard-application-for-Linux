@@ -1,3 +1,10 @@
+geezkey (1.2.0~alpha6-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha6.
+  * Delete layout button in UI and safe layout trashing.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 22 Nov 2026 14:15:00 +0300
+
 geezkey (1.2.0~alpha5-1) UNRELEASED; urgency=low
 
   * Alpha release 1.2.0~alpha5.

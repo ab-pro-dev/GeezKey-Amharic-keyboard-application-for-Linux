@@ -171,38 +171,6 @@ if HAS_ADW:
                 GObject.BindingFlags.SYNC_CREATE,
             )
 
-            def _update_nav_titles(w: int) -> None:
-                if not hasattr(self, "switcher_bar") or not hasattr(self, "_stack_pages"):
-                    return
-                # Attach tooltips to bottom bar switcher buttons
-                def find_buttons(widget: Gtk.Widget) -> list[Gtk.Widget]:
-                    btns = []
-                    if "ViewSwitcherButton" in type(widget).__name__:
-                        btns.append(widget)
-                    c = widget.get_first_child()
-                    while c:
-                        btns.extend(find_buttons(c))
-                        c = c.get_next_sibling()
-                    return btns
-
-                btns = find_buttons(self.switcher_bar)
-                order = ["home", "layout", "assignments", "shortcuts", "preferences", "about"]
-                for btn, k in zip(btns, order):
-                    btn.set_tooltip_text(self.page_full_titles.get(k, ""))
-
-                if w < 480:
-                    for k, page in self._stack_pages.items():
-                        page.set_title("")
-                    self.switcher_bar.add_css_class("icon-only")
-                elif w < 900:
-                    for k, page in self._stack_pages.items():
-                        page.set_title(self.page_short_titles.get(k, ""))
-                    self.switcher_bar.remove_css_class("icon-only")
-                else:
-                    for k, page in self._stack_pages.items():
-                        page.set_title(self.page_full_titles.get(k, ""))
-                    self.switcher_bar.remove_css_class("icon-only")
-
             self._previous_page = self.home_page
             self._switching = False
 
@@ -248,7 +216,10 @@ if HAS_ADW:
 
             toolbar_view.add_top_bar(header)
             toolbar_view.add_bottom_bar(self.switcher_bar)
-            toolbar_view.set_content(stack)
+
+            self.toast_overlay = Adw.ToastOverlay()
+            self.toast_overlay.set_child(stack)
+            toolbar_view.set_content(self.toast_overlay)
 
             self.set_content(toolbar_view)
 
@@ -277,29 +248,71 @@ if HAS_ADW:
             except Exception:
                 pass
 
-            def _on_window_resized(*_: Any) -> None:
-                w = self.get_width()
-                if w <= 0:
-                    w = self.get_default_size()[0]
-                _update_nav_titles(w)
-                if hasattr(self.home_page, "set_narrow_mode"):
-                    self.home_page.set_narrow_mode(w < 640)
-                if hasattr(self.assignments_page, "set_narrow_mode"):
-                    self.assignments_page.set_narrow_mode(w < 640)
-                if hasattr(self.layout_page, "set_available_width"):
-                    self.layout_page.set_available_width(w)
-                if hasattr(self.assignments_page, "set_available_width"):
-                    self.assignments_page.set_available_width(w)
-
             def _on_realize(*_: Any) -> None:
                 surface = self.get_surface()
                 if surface is not None:
-                    surface.connect("notify::width", _on_window_resized)
-                _on_window_resized()
+                    surface.connect("notify::width", lambda *_: self._on_window_resized())
+                self._on_window_resized()
 
             self.connect("realize", _on_realize)
-            self.connect("notify::default-width", _on_window_resized)
-            _on_window_resized()
+            self._on_window_resized()
+
+        def set_default_size(self, width: int, height: int) -> None:
+            """Override set_default_size to dynamically update layout modes for new dimensions."""
+            super().set_default_size(width, height)
+            if hasattr(self, "switcher_bar") and hasattr(self, "_stack_pages"):
+                self._on_window_resized()
+
+        def _update_nav_titles(self, w: int) -> None:
+            if not hasattr(self, "switcher_bar") or not hasattr(self, "_stack_pages"):
+                return
+
+            def find_buttons(widget: Gtk.Widget) -> list[Gtk.Widget]:
+                btns = []
+                if "ViewSwitcherButton" in type(widget).__name__:
+                    btns.append(widget)
+                c = widget.get_first_child()
+                while c:
+                    btns.extend(find_buttons(c))
+                    c = c.get_next_sibling()
+                return btns
+
+            btns = find_buttons(self.switcher_bar)
+            order = ["home", "layout", "assignments", "shortcuts", "preferences", "about"]
+            for btn, k in zip(btns, order):
+                btn.set_tooltip_text(self.page_full_titles.get(k, ""))
+
+            if w < 480:
+                for k, page in self._stack_pages.items():
+                    page.set_title("")
+                self.switcher_bar.add_css_class("icon-only")
+            elif w < 900:
+                for k, page in self._stack_pages.items():
+                    page.set_title(self.page_short_titles.get(k, ""))
+                self.switcher_bar.remove_css_class("icon-only")
+            else:
+                for k, page in self._stack_pages.items():
+                    page.set_title(self.page_full_titles.get(k, ""))
+                self.switcher_bar.remove_css_class("icon-only")
+
+        def _on_window_resized(self, *_: Any) -> None:
+            w = self.get_width()
+            if w <= 0:
+                w = self.get_default_size()[0]
+            self._update_nav_titles(w)
+            if hasattr(self.home_page, "set_narrow_mode"):
+                self.home_page.set_narrow_mode(w < 640)
+            if hasattr(self.assignments_page, "set_narrow_mode"):
+                self.assignments_page.set_narrow_mode(w < 640)
+            if hasattr(self.layout_page, "set_available_width"):
+                self.layout_page.set_available_width(w)
+            if hasattr(self.assignments_page, "set_available_width"):
+                self.assignments_page.set_available_width(w)
+
+        def add_toast(self, toast: Adw.Toast) -> None:
+            """Display an in-app toast notification."""
+            if hasattr(self, "toast_overlay"):
+                self.toast_overlay.add_toast(toast)
 
         def _update_theme_class(self) -> None:
             """Synchronize 'dark' and 'light' CSS classes with current active color scheme."""

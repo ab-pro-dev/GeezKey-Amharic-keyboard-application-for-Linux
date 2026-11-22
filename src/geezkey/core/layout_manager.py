@@ -10,6 +10,11 @@ import shutil
 import tempfile
 from typing import Iterator
 
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
 from geezkey.core.config_manager import (
     BUNDLED_DEFAULT_PATH,
     MAX_LAYOUT_FILE_SIZE,
@@ -39,6 +44,19 @@ class LayoutResult:
 
     def __bool__(self) -> bool:
         return self.ok
+
+
+BUILTIN_LAYOUT_NAMES: frozenset[str] = frozenset({"default", "vowel"})
+
+
+def is_builtin_layout(name: str | None) -> bool:
+    """Return True if layout name corresponds to a built-in default layout."""
+    if not isinstance(name, str):
+        return False
+    clean = name.strip()
+    if clean.endswith(".json"):
+        clean = clean[:-5]
+    return clean in BUILTIN_LAYOUT_NAMES
 
 
 def get_active_layout(cm: ConfigManager) -> str:
@@ -214,6 +232,94 @@ def create_layout(
         message=f"Created layout '{clean_name}' from '{source_clean}'",
         warnings=save_res.warnings,
     )
+
+
+def delete_layout(cm: ConfigManager, name: str) -> LayoutResult:
+    """Delete a layout by moving it to the system Trash via Gio.File.trash().
+
+    Rules:
+    - Only files directly inside ~/.config/geezkey/layouts/ can be deleted.
+      Reject names with path separators, "..", an empty name, or a name that
+      does not resolve to a .json file inside that folder. Do not follow symlinks
+      out of the folder.
+    - Refuse to delete the ACTIVE layout (current_layout in config.json).
+    - Refuse to delete the built-in default layout.
+    - Move the file to the system Trash with Gio.File.trash(). If trashing fails,
+      report an error and do NOT delete the file.
+    - Return a clear result (deleted, or refused with a reason) that the UI can show.
+      Never raise an unhandled exception to the UI.
+    """
+    clean_name = cm._resolve_layout_name(name)
+    if clean_name is None:
+        return LayoutResult(
+            ok=False, message=f"Invalid or unsafe layout name: {name!r}"
+        )
+
+    target_file = cm.layouts_dir / f"{clean_name}.json"
+
+    # Reject symlinks: do not follow symlinks out of the folder
+    if target_file.is_symlink():
+        return LayoutResult(
+            ok=False, message=f"Cannot delete symlinked layout: '{clean_name}'"
+        )
+
+    # Ensure target_file resolves strictly within layouts_dir
+    try:
+        real_target = target_file.resolve()
+        real_layouts = cm.layouts_dir.resolve()
+        if real_target.parent != real_layouts:
+            return LayoutResult(
+                ok=False,
+                message=f"Target file is outside layouts directory: '{clean_name}'",
+            )
+    except Exception as exc:
+        return LayoutResult(
+            ok=False, message=f"Failed to resolve layout path: {exc}"
+        )
+
+    if not target_file.is_file():
+        return LayoutResult(
+            ok=False, message=f"Layout '{clean_name}' does not exist"
+        )
+
+    # Refuse to delete the ACTIVE layout (current_layout in config.json)
+    active_layout = get_active_layout(cm)
+    if clean_name == active_layout:
+        return LayoutResult(
+            ok=False,
+            message="The active layout cannot be deleted. Switch to another layout first.",
+        )
+
+    # Refuse to delete the built-in default layout
+    if is_builtin_layout(clean_name):
+        return LayoutResult(
+            ok=False,
+            message="Built-in layouts cannot be deleted. Use Restore Default instead.",
+        )
+
+    # Move file to system Trash with Gio.File.trash()
+    try:
+        gfile = Gio.File.new_for_path(str(target_file))
+        success = gfile.trash(None)
+        if not success:
+            return LayoutResult(
+                ok=False,
+                message=f"Failed to move layout '{clean_name}' to trash",
+            )
+        return LayoutResult(
+            ok=True,
+            message=f"Layout '{clean_name}' deleted",
+        )
+    except GLib.GError as exc:
+        return LayoutResult(
+            ok=False,
+            message=f"Failed to move layout '{clean_name}' to trash: {exc.message}",
+        )
+    except Exception as exc:
+        return LayoutResult(
+            ok=False,
+            message=f"Failed to move layout '{clean_name}' to trash: {exc}",
+        )
 
 
 def export_layout(

@@ -3,7 +3,7 @@
 <component>
 	<name>org.freedesktop.IBus.GeezKey</name>
 	<description>GeezKey Component</description>
-	<version>1.2.0~alpha5</version>
+	<version>1.2.0~alpha6</version>
 	<license>MIT</license>
 	<author>Abera Hagazi</author>
 	<homepage>https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux</homepage>

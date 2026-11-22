@@ -457,4 +457,51 @@ def test_try_it_security_no_write_or_log(tmp_path: Path):
     page.cleanup()
 
 
+def test_delete_button_sensitivity_and_tooltips(tmp_path: Path):
+    """Verify Delete button sensitivity and tooltips for active, built-in and custom layouts."""
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+    from geezkey.app.home_page import HomePage
+    from geezkey.core.layout_manager import install_bundled_v2_layout
+
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    # Add custom layout
+    cm.save_layout("custom1", SAMPLE_VALID_LAYOUT)
+    # Ensure vowel layout exists
+    install_bundled_v2_layout(cm, "vowel")
+
+    page = HomePage(config_manager=cm)
+
+    def find_buttons(widget: Gtk.Widget) -> list[Gtk.Button]:
+        btns = []
+        if isinstance(widget, Gtk.Button):
+            btns.append(widget)
+        c = widget.get_first_child()
+        while c:
+            btns.extend(find_buttons(c))
+            c = c.get_next_sibling()
+        return btns
+
+    for row in page._layout_rows:
+        title = row.get_title() if hasattr(row, "get_title") else ""
+        btns = find_buttons(row)
+        trash_btn = next((b for b in btns if b.get_icon_name() == "user-trash-symbolic"), None)
+        assert trash_btn is not None, f"Trash button missing in row for {title}"
+
+        if title == "default":
+            assert trash_btn.get_sensitive() is False
+            assert trash_btn.get_tooltip_text() == "The active layout cannot be deleted. Switch to another layout first."
+        elif title == "vowel":
+            assert trash_btn.get_sensitive() is False
+            assert trash_btn.get_tooltip_text() == "Built-in layouts cannot be deleted. Use Restore Default instead."
+        elif title == "custom1":
+            assert trash_btn.get_sensitive() is True
+            assert trash_btn.get_tooltip_text() == "Delete layout"
+
+    page.cleanup()
+
+
+
 

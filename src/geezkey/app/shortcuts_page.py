@@ -16,7 +16,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from geezkey.core.config_manager import ConfigManager
 from geezkey.services.shortcut_service import (
@@ -225,14 +225,14 @@ if HAS_ADW:
 
             self.row_gnome = Adw.ActionRow(
                 title="GNOME Switch Input Source",
-                subtitle=", ".join(gnome_switch) or "(none)",
+                subtitle=GLib.markup_escape_text(", ".join(gnome_switch) or "(none)"),
             )
             self.row_gnome.set_use_markup(False)
             current_group.add(self.row_gnome)
 
             self.row_ibus = Adw.ActionRow(
                 title="IBus Hotkey Triggers",
-                subtitle=", ".join(ibus_triggers) or "(none)",
+                subtitle=GLib.markup_escape_text(", ".join(ibus_triggers) or "(none)"),
             )
             self.row_ibus.set_use_markup(False)
             current_group.add(self.row_ibus)
@@ -389,8 +389,8 @@ if HAS_ADW:
                 ("org.freedesktop.ibus.general.hotkey", "trigger"), []
             )
 
-            self.row_gnome.set_subtitle(", ".join(gnome_switch) or "(none)")
-            self.row_ibus.set_subtitle(", ".join(ibus_triggers) or "(none)")
+            self.row_gnome.set_subtitle(GLib.markup_escape_text(", ".join(gnome_switch) or "(none)"))
+            self.row_ibus.set_subtitle(GLib.markup_escape_text(", ".join(ibus_triggers) or "(none)"))
             self._check_conflicts()
 
 else:
