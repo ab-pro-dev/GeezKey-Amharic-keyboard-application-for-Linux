@@ -186,13 +186,13 @@ button.keyboard-key.key-assigned,
 window.light button.keyboard-key.key-assigned,
 window.light .key-assigned {
     background-color: #FFFFFF;
-    border-color: #D1D5DB;
+    border: 1px solid #D1D5DB;
 }
 
 window.dark button.keyboard-key.key-assigned,
 window.dark .key-assigned {
-    background-color: #303036;
-    border-color: #4B5563;
+    background-color: #3A3A42;
+    border: 1px solid #4B5563;
 }
 
 /* State 2: Empty assignable key */
@@ -204,14 +204,14 @@ button.keyboard-key.key-empty,
 
 window.light button.keyboard-key.key-empty,
 window.light .key-empty {
-    background-color: #F3F4F6;
-    border-color: #9CA3AF;
+    background-color: #E5E7EB;
+    border: 1px dashed #9CA3AF;
 }
 
 window.dark button.keyboard-key.key-empty,
 window.dark .key-empty {
-    background-color: #1F1F24;
-    border-color: #4B5563;
+    background-color: #141418;
+    border: 1px dashed #3F3F46;
 }
 
 button.keyboard-key.key-empty:hover,
@@ -236,49 +236,78 @@ window.light .key-fixed {
 
 window.dark button.keyboard-key.key-fixed,
 window.dark .key-fixed {
-    background-color: #2D2B52;
+    background-color: #262354;
     border: 1px solid #6366F1;
     color: #C7D2FE;
 }
 
-.key-fixed-tag {
-    font-size: 0.65rem;
+.key-fixed-tag,
+.key-fixed-tag label {
+    font-size: 11px;
     font-weight: 600;
     opacity: 0.85;
 }
 
+.key-lock-icon {
+    opacity: 0.80;
+    margin-right: 2px;
+}
+
 /* State 4: Modifier key (Tab, Caps, Shift, Ctrl, Super, Alt, Enter, Backspace, Space) */
-.key-modifier,
+button.keyboard-key.key-modifier,
+button.keyboard-key.key-modifier:disabled,
 button.key-modifier,
-button.key-modifier:disabled {
-    background-color: alpha(currentColor, 0.05);
-    border: 1px solid alpha(currentColor, 0.14);
-    color: alpha(currentColor, 0.65);
-    opacity: 0.90;
+button.key-modifier:disabled,
+.keyboard-key.key-modifier,
+.key-modifier {
+    border: none;
     box-shadow: none;
+    opacity: 0.50;
+}
+
+window.light button.keyboard-key.key-modifier,
+window.light button.keyboard-key.key-modifier:disabled,
+window.light .keyboard-key.key-modifier,
+window.light .key-modifier {
+    background-color: #64748B;
+    border: none;
+    color: #334155;
+    opacity: 0.50;
+}
+
+window.dark button.keyboard-key.key-modifier,
+window.dark button.keyboard-key.key-modifier:disabled,
+window.dark .keyboard-key.key-modifier,
+window.dark .key-modifier {
+    background-color: #2E2E34;
+    border: none;
+    color: #9CA3AF;
+    opacity: 0.50;
 }
 
 .key-modifier:hover,
 button.key-modifier:hover {
-    background-color: alpha(currentColor, 0.05);
-    border-color: alpha(currentColor, 0.14);
+    border: none;
+    opacity: 0.65;
 }
 
 .key-modifier label,
 .key-modifier .key-latin-label {
-    font-size: 0.72rem;
+    font-size: 11px;
     font-weight: 500;
 }
 
-/* State 5: Selected key (indigo fill + visible focus ring) */
+/* State 5: Selected key (solid indigo #4F46E5 fill, white character, and a 2 px light ring) */
 .key-selected,
 button.keyboard-key.key-selected,
-button.keyboard-key.key-selected:hover {
+button.keyboard-key.key-selected:hover,
+window.light button.keyboard-key.key-selected,
+window.dark button.keyboard-key.key-selected {
     background-color: #4F46E5;
     background: #4F46E5;
     color: #FFFFFF;
-    border-color: #818CF8;
-    outline: 2px solid #818CF8;
+    border: 2px solid #A5B4FC;
+    outline: 2px solid #C7D2FE;
     outline-offset: 1px;
 }
 
@@ -287,7 +316,9 @@ button.keyboard-key.key-selected:hover {
 .key-selected .ethiopic,
 button.keyboard-key.key-selected label,
 button.keyboard-key.key-selected .key-latin-label,
-button.keyboard-key.key-selected .ethiopic {
+button.keyboard-key.key-selected .ethiopic,
+window.light button.keyboard-key.key-selected label,
+window.dark button.keyboard-key.key-selected label {
     color: #FFFFFF;
 }
 
@@ -298,9 +329,9 @@ button.keyboard-key.key-selected .ethiopic {
 }
 
 .legend-swatch {
-    border-radius: 3px;
-    min-width: 12px;
-    min-height: 12px;
+    border-radius: 4px;
+    min-width: 14px;
+    min-height: 14px;
     margin-right: 4px;
 }
 
@@ -388,7 +419,7 @@ button.keyboard-key.key-selected .ethiopic {
 /* Small labels (Tab, Caps, Shift, Ctrl, Backspace, Enter, Latin keys) */
 .key-latin-label,
 .keyboard-key .key-latin-label {
-    font-size: 0.72rem;
+    font-size: 10px;
     font-weight: 600;
     color: alpha(currentColor, 0.80);
 }

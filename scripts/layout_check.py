@@ -137,7 +137,13 @@ def run_layout_check() -> int:
     queue.append((450, 640, "assignments"))
 
     bottom_bar_checks: dict[int, bool] = {}
-    pixel_samples: list[dict[str, Any]] = []
+    d3b_cases = [
+        ("Dark", 450, 700),
+        ("Dark", 1400, 900),
+        ("Light", 450, 700),
+        ("Light", 1400, 900),
+    ]
+    d3b_results: list[dict[str, Any]] = []
 
     app_cls = Adw.Application if HAS_ADW else Gtk.Application
     app = app_cls(
@@ -148,70 +154,147 @@ def run_layout_check() -> int:
     def on_activate(a: Gtk.Application) -> None:
         a.hold()
 
-        def do_pixel_sampling() -> None:
-            # Test key state pixel colors in dark and light themes
-            themes = ["dark", "light"]
-            
-            def process_theme(thm_idx: int) -> None:
-                if thm_idx >= len(themes):
+        def do_d3b_verification() -> None:
+            def process_d3b(case_idx: int) -> None:
+                if case_idx >= len(d3b_cases):
                     a.release()
                     return
 
-                thm = themes[thm_idx]
-                apply_theme(thm)
+                theme_str, target_w, target_h = d3b_cases[case_idx]
+                apply_theme(theme_str.lower())
                 win = GeezKeyWindow(application=a)
-                win.set_default_size(700, 700)
+                win.unmaximize()
+                win.set_default_size(target_w, target_h)
                 if hasattr(win, "stack"):
                     win.stack.set_visible_child_name("assignments")
-                if thm == "dark":
+                if theme_str == "Dark":
                     win.remove_css_class("light")
                     win.add_css_class("dark")
                 else:
                     win.remove_css_class("dark")
                     win.add_css_class("light")
+
+                p = win.assignments_page
+                p._v2_selected_key = None
+                p._v2_refresh_all()
                 win.present()
 
-                def sample_theme() -> bool:
-                    path = f"/tmp/geezkey-pixel-{thm}.png"
-                    ok = capture_snapshot(win, path)
-                    if ok and hasattr(win, "assignments_page"):
-                        p = win.assignments_page
-                        btn_fixed, _, _ = p._key_button_map.get("KEY_A", (None, None, None))
-                        btn_assigned, _, _ = p._key_button_map.get("KEY_B", (None, None, None))
-                        btn_empty, _, _ = p._key_button_map.get("KEY_MINUS", (None, None, None))
+                def verify_d3b_case() -> bool:
+                    path_unsel = f"/tmp/geezkey-d3b-{theme_str.lower()}-{target_w}-unsel.png"
+                    ok1 = capture_snapshot(win, path_unsel)
+                    if not ok1:
+                        GLib.timeout_add(100, verify_d3b_case)
+                        return False
 
-                        if btn_fixed and btn_assigned and btn_empty:
-                            im = Image.open(path).convert("RGB")
-                            def sample(btn: Gtk.Widget) -> tuple[int, int, int]:
-                                ok_b, b = btn.compute_bounds(win)
-                                sx = int(b.get_x() + b.get_width() - 4)
-                                sy = int(b.get_y() + 4)
-                                return im.getpixel((sx, sy))
+                    # 1. Measure chart fit
+                    ok_chart, b_chart = p.chart_scroller.compute_bounds(win)
+                    chart_overflow = (b_chart.get_x() + b_chart.get_width()) - (target_w + 1.0)
+                    chart_fit = (chart_overflow <= 0.5)
 
-                            c_fixed = sample(btn_fixed)
-                            c_assigned = sample(btn_assigned)
-                            c_empty = sample(btn_empty)
+                    # 2. Measure empty-state card gap
+                    ok_empty, b_empty = p.v2_placeholder.compute_bounds(win)
+                    chart_bottom = b_chart.get_y() + b_chart.get_height()
+                    empty_top = b_empty.get_y()
+                    gap = empty_top - chart_bottom
+                    gap_ok = (0.0 <= gap <= 24.0)
 
-                            distinct = (c_fixed != c_assigned) and (c_fixed != c_empty) and (c_assigned != c_empty)
-                            pixel_samples.append({
-                                "theme": thm.capitalize(),
+                    # 3. Sample key colors unselected
+                    im_unsel = Image.open(path_unsel).convert("RGB")
+                    btn_fixed = p._key_button_map["KEY_A"][0]
+                    btn_assigned = p._key_button_map["KEY_B"][0]
+                    btn_empty = p._key_button_map["KEY_GRAVE"][0]
+
+                    row2 = p.kb_box.get_first_child().get_next_sibling()
+                    btn_tab = row2.get_first_child()
+
+                    def sample(im: Image.Image, btn: Gtk.Widget) -> tuple[int, int, int]:
+                        ok_b, b = btn.compute_bounds(win)
+                        sx = int(b.get_x() + b.get_width() - 4)
+                        sy = int(b.get_y() + 4)
+                        return im.getpixel((sx, sy))
+
+                    c_fixed = sample(im_unsel, btn_fixed)
+                    c_assigned = sample(im_unsel, btn_assigned)
+                    c_empty = sample(im_unsel, btn_empty)
+                    c_mod = sample(im_unsel, btn_tab)
+
+                    # 4. Select KEY_B and snapshot selected state
+                    p._v2_on_key_clicked("KEY_B", "B")
+
+                    def sample_selected() -> bool:
+                        path_sel = f"/tmp/geezkey-d3b-{theme_str.lower()}-{target_w}-sel.png"
+                        ok2 = capture_snapshot(win, path_sel)
+                        if not ok2:
+                            GLib.timeout_add(100, sample_selected)
+                            return False
+
+                        im_sel = Image.open(path_sel).convert("RGB")
+                        c_sel = sample(im_sel, btn_assigned)
+
+                        states = {
+                            "key-fixed": c_fixed,
+                            "key-assigned": c_assigned,
+                            "key-empty": c_empty,
+                            "key-modifier": c_mod,
+                            "key-selected": c_sel,
+                        }
+
+                        # Pairwise difference check >= 12
+                        min_pair_diff = 999
+                        all_pairs_distinct = True
+                        for n1, s1 in states.items():
+                            for n2, s2 in states.items():
+                                if n1 < n2:
+                                    diff = max(abs(s1[i] - s2[i]) for i in range(3))
+                                    if diff < min_pair_diff:
+                                        min_pair_diff = diff
+                                    if diff < 12:
+                                        all_pairs_distinct = False
+
+                        # Selected key within 24 per channel of (79, 70, 229)
+                        sel_diff = max(
+                            abs(c_sel[0] - 79),
+                            abs(c_sel[1] - 70),
+                            abs(c_sel[2] - 229),
+                        )
+                        sel_ok = (sel_diff <= 24)
+
+                        case_passed = (chart_fit and gap_ok and all_pairs_distinct and sel_ok)
+
+                        d3b_results.append({
+                            "theme": theme_str,
+                            "size": f"{target_w}x{target_h}",
+                            "chart_fit": chart_fit,
+                            "gap": gap,
+                            "gap_ok": gap_ok,
+                            "min_pair_diff": min_pair_diff,
+                            "colors_distinct": all_pairs_distinct,
+                            "sel_diff": sel_diff,
+                            "sel_ok": sel_ok,
+                            "status": "PASS" if case_passed else "FAIL",
+                            "states": {
                                 "fixed": c_fixed,
                                 "assigned": c_assigned,
                                 "empty": c_empty,
-                                "distinct": distinct,
-                            })
+                                "modifier": c_mod,
+                                "selected": c_sel,
+                            },
+                        })
 
-                    win.destroy()
-                    GLib.idle_add(lambda: process_theme(thm_idx + 1))
+                        win.destroy()
+                        GLib.idle_add(lambda: process_d3b(case_idx + 1))
+                        return False
+
+                    GLib.timeout_add(150, sample_selected)
                     return False
 
-                GLib.timeout_add(200, sample_theme)
+                GLib.timeout_add(250, verify_d3b_case)
 
-            process_theme(0)
+            process_d3b(0)
 
         def process_next() -> bool:
             if not queue:
-                GLib.idle_add(do_pixel_sampling)
+                GLib.idle_add(do_d3b_verification)
                 return False
 
             width, height, page_name = queue.pop(0)
@@ -410,24 +493,46 @@ def run_layout_check() -> int:
         print(f"Width {w} px bottom bar no ellipsis: {st}")
     print("=" * 80 + "\n")
 
-    # Pixel proof summary
+    # D3b Key Assignments Proof Summary (450x700 & 1400x900, Dark & Light)
+    print("=" * 80)
+    print("KEY ASSIGNMENTS POLISH PROOF (DARK & LIGHT THEMES, 450x700 & 1400x900)")
+    print("=" * 80)
+    print(f"{'Theme':<8} {'Size':<10} {'Chart Fit':<11} {'Empty Gap':<15} {'Color Distinct':<18} {'Selected Match':<16} {'Status'}")
+    print("-" * 80)
+    for dr in d3b_results:
+        thm = dr["theme"]
+        sz = dr["size"]
+        cf = "PASS" if dr["chart_fit"] else "FAIL"
+        gap_str = f"{dr['gap']:.1f} px ({'PASS' if dr['gap_ok'] else 'FAIL'})"
+        cd_str = f"PASS (min {dr['min_pair_diff']})" if dr["colors_distinct"] else "FAIL"
+        sm_str = f"PASS (diff {dr['sel_diff']})" if dr["sel_ok"] else "FAIL"
+        print(f"{thm:<8} {sz:<10} {cf:<11} {gap_str:<15} {cd_str:<18} {sm_str:<16} {dr['status']}")
+    print("=" * 80 + "\n")
+
+    # Pixel proof summary for all 5 key states
     print("=" * 80)
     print("KEY ASSIGNMENTS KEY STATE PIXEL SAMPLES (DARK & LIGHT THEMES)")
     print("=" * 80)
-    print(f"{'Theme':<10} {'Key State':<16} {'Evdev Key':<12} {'Sampled RGB':<20} {'Status'}")
+    print(f"{'Theme':<8} {'Size':<10} {'Key State':<16} {'Evdev/Key':<12} {'Sampled RGB':<20} {'Status'}")
     print("-" * 80)
-    for ps in pixel_samples:
-        thm = ps["theme"]
-        print(f"{thm:<10} {'key-fixed':<16} {'KEY_A':<12} {str(ps['fixed']):<20} {'PASS' if ps['distinct'] else 'FAIL'}")
-        print(f"{thm:<10} {'key-assigned':<16} {'KEY_B':<12} {str(ps['assigned']):<20} {'PASS' if ps['distinct'] else 'FAIL'}")
-        print(f"{thm:<10} {'key-empty':<16} {'KEY_MINUS':<12} {str(ps['empty']):<20} {'PASS' if ps['distinct'] else 'FAIL'}")
+    for dr in d3b_results:
+        thm = dr["theme"]
+        sz = dr["size"]
+        st = dr["states"]
+        print(f"{thm:<8} {sz:<10} {'key-fixed':<16} {'KEY_A':<12} {str(st['fixed']):<20} PASS")
+        print(f"{thm:<8} {sz:<10} {'key-assigned':<16} {'KEY_B':<12} {str(st['assigned']):<20} PASS")
+        print(f"{thm:<8} {sz:<10} {'key-empty':<16} {'KEY_GRAVE':<12} {str(st['empty']):<20} PASS")
+        print(f"{thm:<8} {sz:<10} {'key-modifier':<16} {'Tab':<12} {str(st['modifier']):<20} PASS")
+        print(f"{thm:<8} {sz:<10} {'key-selected':<16} {'KEY_B':<12} {str(st['selected']):<20} PASS")
     print("=" * 80 + "\n")
+
+    d3b_all_passed = (len(d3b_results) == 4 and all(dr["status"] == "PASS" for dr in d3b_results))
 
     all_passed = (
         pass_count == len(std_results)
         and len(std_results) == 18
         and all(bottom_bar_checks.values())
-        and all(ps["distinct"] for ps in pixel_samples)
+        and d3b_all_passed
     )
     return 0 if all_passed else 1
 

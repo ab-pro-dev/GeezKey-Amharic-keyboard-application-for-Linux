@@ -18,7 +18,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from geezkey.app.layout_page import KEYBOARD_LAYOUT_DEFINITION, build_keyboard_rows
 from geezkey.app.letter_picker_dialog import (
@@ -36,6 +36,41 @@ from geezkey.core.v2_editor import (
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS, validate_layout
 
 logger = logging.getLogger(__name__)
+
+# Constants for key label minimum font sizes (in pixels)
+MIN_LABEL_SIZE_MODIFIER_PX: int = 11
+MIN_LABEL_SIZE_CORNER_PX: int = 10
+MIN_LABEL_SIZE_VOWEL_PX: int = 11
+
+MODIFIER_KEY_LABELS: set[str] = {
+    "Tab",
+    "Caps",
+    "Shift",
+    "Ctrl",
+    "Super",
+    "Alt",
+    "Enter",
+    "Backspace",
+    "Space",
+}
+
+
+def calc_label_font_size(label_type: str, unit_width: int) -> int:
+    """Calculate key label font size in pixels.
+
+    Scales up with unit_width (28..56 px), never dropping below minimums:
+      - modifier: 11 px
+      - corner: 10 px
+      - vowel: 11 px
+    """
+    scale = max(1.0, unit_width / 32.0)
+    if label_type == "modifier":
+        return max(MIN_LABEL_SIZE_MODIFIER_PX, int(round(MIN_LABEL_SIZE_MODIFIER_PX * scale)))
+    elif label_type == "vowel":
+        return max(MIN_LABEL_SIZE_VOWEL_PX, int(round(MIN_LABEL_SIZE_VOWEL_PX * scale)))
+    elif label_type == "corner":
+        return max(MIN_LABEL_SIZE_CORNER_PX, int(round(MIN_LABEL_SIZE_CORNER_PX * scale)))
+    return 10
 
 
 class LayoutEditSession:
@@ -202,6 +237,7 @@ class AssignmentsPage(Gtk.Box):
         self._key_button_map: dict[str, tuple[Gtk.Button, Gtk.Label, Gtk.Label]] = {}
         self._current_unit_width: int = 38
         self._key_buttons: list[tuple[Gtk.Button, float]] = []
+        self._modifier_labels: list[tuple[str, Gtk.Label]] = []
 
         self.connect("map", self._on_map)
         self._load_session_and_build()
@@ -222,6 +258,7 @@ class AssignmentsPage(Gtk.Box):
             key_h = max(32, min(52, int(unit * 0.95)))
             for btn, mult in self._key_buttons:
                 btn.set_size_request(int(unit * mult), key_h)
+            self._v2_scale_key_labels()
 
     def set_narrow_mode(self, is_narrow: bool) -> None:
         """Switch between horizontal and stacked vertical layout for header buttons."""
@@ -410,38 +447,18 @@ class AssignmentsPage(Gtk.Box):
         self.header_box.append(self.btn_flow)
         content_box.append(self.header_box)
 
-        # 2. Vowel note banner (Info Card)
-        vowel_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        vowel_card.add_css_class("info-card")
-        vowel_card.set_margin_top(2)
-        vowel_card.set_margin_bottom(2)
-
-        info_icon = Gtk.Image.new_from_icon_name("dialog-information-symbolic")
-        info_icon.set_pixel_size(18)
-        info_icon.add_css_class("dim-label")
-        vowel_card.append(info_icon)
-
-        vowel_note = Gtk.Label(
-            label="Vowel keys (A, U, I, E, O) are fixed in vowel mode.",
-            halign=Gtk.Align.START,
-        )
-        vowel_note.add_css_class("info-card-text")
-        vowel_note.set_wrap(True)
-        vowel_card.append(vowel_note)
-        content_box.append(vowel_card)
-
-        # 3. Duplicate warning banner
+        # 2. Duplicate warning banner
         self.dup_warning_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
         self.dup_warning_banner.add_css_class("warning")
         self.dup_warning_banner.set_wrap(True)
         content_box.append(self.dup_warning_banner)
 
-        # 4. Status / feedback banner
+        # 3. Status / feedback banner
         self.status_banner = Gtk.Label(visible=False, halign=Gtk.Align.START)
         self.status_banner.set_wrap(True)
         content_box.append(self.status_banner)
 
-        # 5. Layer switcher (Normal / Shift)
+        # 4. Layer switcher (Normal / Shift)
         layer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         layer_box.set_halign(Gtk.Align.CENTER)
 
@@ -492,16 +509,18 @@ class AssignmentsPage(Gtk.Box):
             item = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             item.set_valign(Gtk.Align.CENTER)
             swatch = Gtk.Box()
+            swatch.add_css_class("keyboard-key")
             swatch.add_css_class("legend-swatch")
             swatch.add_css_class(css_class)
-            lbl = Gtk.Label(label=label_text)
+            swatch.set_size_request(16, 16)
             item.append(swatch)
+            lbl = Gtk.Label(label=label_text)
             item.append(lbl)
             return item
 
         legend_box.append(make_legend_item("key-assigned", "Assigned"))
         legend_box.append(make_legend_item("key-empty", "Empty"))
-        legend_box.append(make_legend_item("key-fixed", "Fixed vowel"))
+        legend_box.append(make_legend_item("key-fixed", "Fixed vowel (A, U, I, E, O)"))
         legend_box.append(make_legend_item("key-modifier", "Not assignable"))
         content_box.append(legend_box)
 
@@ -552,9 +571,8 @@ class AssignmentsPage(Gtk.Box):
         # 1. Placeholder state (no key selected)
         self.v2_placeholder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.v2_placeholder.add_css_class("editor-card")
-        self.v2_placeholder.set_valign(Gtk.Align.CENTER)
+        self.v2_placeholder.set_valign(Gtk.Align.START)
         self.v2_placeholder.set_halign(Gtk.Align.FILL)
-        self.v2_placeholder.set_vexpand(True)
 
         ph_icon = Gtk.Image.new_from_icon_name("accessories-character-map-symbolic")
         ph_icon.set_pixel_size(28)
@@ -693,6 +711,7 @@ class AssignmentsPage(Gtk.Box):
 
         self._key_buttons.clear()
         self._key_button_map.clear()
+        self._modifier_labels.clear()
         for def_row in KEYBOARD_LAYOUT_DEFINITION:
             row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
             row_box.set_halign(Gtk.Align.CENTER)
@@ -733,26 +752,69 @@ class AssignmentsPage(Gtk.Box):
         content.set_valign(Gtk.Align.CENTER)
         content.set_halign(Gtk.Align.CENTER)
 
+        # Determine label type
+        is_modifier = (label in MODIFIER_KEY_LABELS) or (not evdev_name) or (evdev_name not in ALLOWED_KEYS)
+        label_type = "modifier" if is_modifier else "corner"
+        font_sz = calc_label_font_size(label_type, self._current_unit_width)
+
         lbl_latin = Gtk.Label()
         lbl_latin.add_css_class("key-latin-label")
-        lbl_latin.set_markup(f"<span size='xx-small'>{label}</span>")
+        lbl_latin._raw_label = label
+        lbl_latin._label_type = label_type
+        lbl_latin._font_size_px = font_sz
+        lbl_latin.set_markup(f"<span size='{int(font_sz * 1024 * 72 / 96)}'>{label}</span>")
+        if is_modifier:
+            lbl_latin.set_halign(Gtk.Align.CENTER)
+            lbl_latin.set_valign(Gtk.Align.CENTER)
+        else:
+            lbl_latin.set_halign(Gtk.Align.START)
         content.append(lbl_latin)
 
+        # Bottom container for fixed vowel tag (with lock icon) or Ethiopic letter
+        bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        bottom_box.set_halign(Gtk.Align.CENTER)
+        bottom_box.set_valign(Gtk.Align.CENTER)
+
+        lock_img = Gtk.Image.new_from_icon_name("changes-prevent-symbolic")
+        lock_img.add_css_class("key-lock-icon")
+        lock_img.set_pixel_size(10)
+        lock_img.set_visible(False)
+        bottom_box.append(lock_img)
+
         lbl_amharic = Gtk.Label()
-        content.append(lbl_amharic)
+        bottom_box.append(lbl_amharic)
+        content.append(bottom_box)
+
+        lbl_amharic._lock_img = lock_img
+        lbl_amharic._bottom_box = bottom_box
+
+        disp = Gdk.Display.get_default()
+        theme = Gtk.IconTheme.get_for_display(disp) if disp else None
+        has_lock_icon = bool(theme and theme.has_icon("changes-prevent-symbolic"))
 
         if not evdev_name or evdev_name not in ALLOWED_KEYS:
             btn.add_css_class("key-modifier")
             btn.set_sensitive(False)
             btn.set_tooltip_text(label)
+            bottom_box.set_visible(False)
+            self._modifier_labels.append((label, lbl_latin))
         elif not self.v2_session.is_editable_key(evdev_name):
             btn.add_css_class("key-fixed")
             btn.set_sensitive(True)
             btn.connect("clicked", lambda _, k=evdev_name, l=label: self._v2_on_key_clicked(k, l))
             btn.set_tooltip_text(f"{label} - Fixed in vowel mode")
-            lbl_amharic.set_text("vowel")
+            v_sz = calc_label_font_size("vowel", self._current_unit_width)
+            lbl_amharic._label_type = "vowel"
+            lbl_amharic._font_size_px = v_sz
+            if has_lock_icon:
+                lock_img.set_visible(True)
+                lbl_amharic.set_markup(f"<span size='{int(v_sz * 1024 * 72 / 96)}'>vowel</span>")
+            else:
+                lock_img.set_visible(False)
+                lbl_amharic.set_markup(f"<span size='{int(v_sz * 1024 * 72 / 96)}'>🔒 vowel</span>")
             lbl_amharic.add_css_class("key-fixed-tag")
             lbl_amharic.add_css_class("dim-label")
+            bottom_box.set_visible(True)
         else:
             btn.set_sensitive(True)
             btn.connect("clicked", lambda _, k=evdev_name, l=label: self._v2_on_key_clicked(k, l))
@@ -769,10 +831,16 @@ class AssignmentsPage(Gtk.Box):
                 btn.add_css_class("key-assigned")
                 lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
                 btn.set_tooltip_text(f"{label} - {char_val}")
+                bottom_box.set_visible(True)
             else:
                 btn.add_css_class("key-empty")
                 lbl_amharic.set_text(" ")
                 btn.set_tooltip_text(f"{label} - empty")
+                if label == "Space":
+                    bottom_box.set_visible(False)
+                    lbl_latin.set_halign(Gtk.Align.CENTER)
+                else:
+                    bottom_box.set_visible(True)
 
         btn.set_child(content)
         return btn, lbl_latin, lbl_amharic
@@ -1080,34 +1148,55 @@ class AssignmentsPage(Gtk.Box):
             self._show_banner(f"Failed to save layout: {err_str}", is_error=True)
 
     def _v2_refresh_keyboard_view(self) -> None:
+        disp = Gdk.Display.get_default()
+        theme = Gtk.IconTheme.get_for_display(disp) if disp else None
+        has_lock_icon = bool(theme and theme.has_icon("changes-prevent-symbolic"))
+
         for evdev_name, (btn, lbl_latin, lbl_amharic) in self._key_button_map.items():
             btn.remove_css_class("key-assigned")
             btn.remove_css_class("key-empty")
             btn.remove_css_class("key-fixed")
             btn.remove_css_class("key-modifier")
 
-            label = lbl_latin.get_text()
+            label = getattr(lbl_latin, "_raw_label", lbl_latin.get_text())
 
             if not evdev_name or evdev_name not in ALLOWED_KEYS:
                 btn.add_css_class("key-modifier")
                 btn.set_sensitive(False)
                 btn.set_tooltip_text(label)
+                if hasattr(lbl_amharic, "_bottom_box"):
+                    lbl_amharic._bottom_box.set_visible(False)
                 continue
 
             if not self.v2_session.is_editable_key(evdev_name):
                 btn.add_css_class("key-fixed")
                 btn.set_sensitive(True)
                 btn.set_tooltip_text(f"{label} - Fixed in vowel mode")
-                lbl_amharic.set_text("vowel")
+                v_sz = calc_label_font_size("vowel", self._current_unit_width)
+                lbl_amharic._label_type = "vowel"
+                lbl_amharic._font_size_px = v_sz
+                if hasattr(lbl_amharic, "_lock_img"):
+                    if has_lock_icon:
+                        lbl_amharic._lock_img.set_visible(True)
+                        lbl_amharic.set_markup(f"<span size='{int(v_sz * 1024 * 72 / 96)}'>vowel</span>")
+                    else:
+                        lbl_amharic._lock_img.set_visible(False)
+                        lbl_amharic.set_markup(f"<span size='{int(v_sz * 1024 * 72 / 96)}'>🔒 vowel</span>")
+                else:
+                    lbl_amharic.set_text("vowel")
                 lbl_amharic.remove_css_class("ethiopic")
                 lbl_amharic.add_css_class("key-fixed-tag")
                 lbl_amharic.add_css_class("dim-label")
+                if hasattr(lbl_amharic, "_bottom_box"):
+                    lbl_amharic._bottom_box.set_visible(True)
                 continue
 
             btn.set_sensitive(True)
             lbl_amharic.remove_css_class("key-fixed-tag")
             lbl_amharic.remove_css_class("dim-label")
             lbl_amharic.add_css_class("ethiopic")
+            if hasattr(lbl_amharic, "_lock_img"):
+                lbl_amharic._lock_img.set_visible(False)
 
             entry = self.v2_session.get_entry(self._current_layer, evdev_name)
             char_val = ""
@@ -1120,10 +1209,60 @@ class AssignmentsPage(Gtk.Box):
                 btn.add_css_class("key-assigned")
                 lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
                 btn.set_tooltip_text(f"{label} - {char_val}")
+                if hasattr(lbl_amharic, "_bottom_box"):
+                    lbl_amharic._bottom_box.set_visible(True)
             else:
                 btn.add_css_class("key-empty")
                 lbl_amharic.set_text(" ")
                 btn.set_tooltip_text(f"{label} - empty")
+                if hasattr(lbl_amharic, "_bottom_box"):
+                    if label == "Space":
+                        lbl_amharic._bottom_box.set_visible(False)
+                        lbl_latin.set_halign(Gtk.Align.CENTER)
+                    else:
+                        lbl_amharic._bottom_box.set_visible(True)
+
+    def _v2_scale_key_labels(self) -> None:
+        """Update font sizes of all key labels based on current unit width."""
+        disp = Gdk.Display.get_default()
+        theme = Gtk.IconTheme.get_for_display(disp) if disp else None
+        has_lock_icon = bool(theme and theme.has_icon("changes-prevent-symbolic"))
+
+        for evdev_name, (btn, lbl_latin, lbl_amharic) in self._key_button_map.items():
+            l_type = getattr(lbl_latin, "_label_type", "corner")
+            sz = calc_label_font_size(l_type, self._current_unit_width)
+            lbl_latin._font_size_px = sz
+            label_text = getattr(lbl_latin, "_raw_label", lbl_latin.get_text())
+            lbl_latin.set_markup(f"<span size='{int(sz * 1024 * 72 / 96)}'>{label_text}</span>")
+
+            if getattr(lbl_amharic, "_label_type", None) == "vowel":
+                v_sz = calc_label_font_size("vowel", self._current_unit_width)
+                lbl_amharic._font_size_px = v_sz
+                if hasattr(lbl_amharic, "_lock_img") and lbl_amharic._lock_img.get_visible():
+                    lbl_amharic.set_markup(f"<span size='{int(v_sz * 1024 * 72 / 96)}'>vowel</span>")
+                else:
+                    fallback = "vowel" if has_lock_icon else "🔒 vowel"
+                    lbl_amharic.set_markup(f"<span size='{int(v_sz * 1024 * 72 / 96)}'>{fallback}</span>")
+
+        for key_label, lbl in self._modifier_labels:
+            sz = calc_label_font_size("modifier", self._current_unit_width)
+            lbl._font_size_px = sz
+            lbl.set_markup(f"<span size='{int(sz * 1024 * 72 / 96)}'>{key_label}</span>")
+
+    def get_all_key_label_font_sizes(self) -> list[tuple[str, str, int]]:
+        """Return list of (key_name_or_label, label_type, font_size_px) for all key labels."""
+        results = []
+        for evdev_name, (btn, lbl_latin, lbl_amharic) in self._key_button_map.items():
+            l_type = getattr(lbl_latin, "_label_type", "corner")
+            sz = getattr(lbl_latin, "_font_size_px", calc_label_font_size(l_type, self._current_unit_width))
+            results.append((evdev_name, l_type, sz))
+            if getattr(lbl_amharic, "_label_type", None) == "vowel":
+                v_sz = getattr(lbl_amharic, "_font_size_px", calc_label_font_size("vowel", self._current_unit_width))
+                results.append((f"{evdev_name}_vowel", "vowel", v_sz))
+        for key_label, lbl in self._modifier_labels:
+            sz = getattr(lbl, "_font_size_px", calc_label_font_size("modifier", self._current_unit_width))
+            results.append((key_label, "modifier", sz))
+        return results
 
     def _v2_refresh_all(self) -> None:
         self._v2_refresh_keyboard_view()

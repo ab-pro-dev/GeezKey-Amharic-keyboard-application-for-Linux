@@ -1,3 +1,16 @@
+geezkey (1.2.0~alpha5-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha5.
+  * Polish Key Assignments: minimum label font sizes (modifier 11px,
+    corner 10px, vowel 11px).
+  * Add lock icon to fixed vowel keys and update legend to
+    Fixed vowel (A, U, I, E, O).
+  * Remove info card and align empty-state card directly below chart.
+  * Ensure distinct background colors across all five key states
+    in light and dark themes.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 20 Nov 2026 12:30:00 +0300
+
 geezkey (1.2.0~alpha4-1) UNRELEASED; urgency=low
 
   * Alpha release 1.2.0~alpha4.
