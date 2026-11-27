@@ -1,3 +1,11 @@
+geezkey (1.2.0~alpha8-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha8.
+  * Customizable letter shortcuts editor and chords management (Step L2c).
+  * Safe layout save with customizable letter shortcut chords.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 22 Nov 2026 21:00:00 +0300
+
 geezkey (1.2.0~alpha7-1) UNRELEASED; urgency=low
 
   * Alpha release 1.2.0~alpha7.

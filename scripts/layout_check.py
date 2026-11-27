@@ -47,6 +47,7 @@ from gi.repository import Gio, GLib, Gtk
 
 GLib.log_set_writer_func(lambda *_: GLib.LogWriterOutput.HANDLED, None)
 
+from geezkey.app.chord_editor_dialog import ChordEditorDialog
 from geezkey.app.preferences_page import apply_theme
 from geezkey.app.window import GeezKeyWindow
 from geezkey.core.config_manager import ConfigManager
@@ -164,6 +165,13 @@ def run_layout_check() -> int:
     ]
     d3b_results: list[dict[str, Any]] = []
 
+    dialog_cases = [
+        (360, 640),
+        (700, 700),
+        (1400, 900),
+    ]
+    dialog_results: list[dict[str, Any]] = []
+
     app_cls = Adw.Application if HAS_ADW else Gtk.Application
     app = app_cls(
         application_id="org.geezkey.LayoutCheck",
@@ -188,7 +196,7 @@ def run_layout_check() -> int:
         def do_d3b_verification() -> None:
             def process_d3b(case_idx: int) -> None:
                 if case_idx >= len(d3b_cases):
-                    a.release()
+                    GLib.idle_add(do_dialog_verification)
                     return
 
                 theme_str, target_w, target_h = d3b_cases[case_idx]
@@ -322,6 +330,71 @@ def run_layout_check() -> int:
                 GLib.timeout_add(250, verify_d3b_case)
 
             process_d3b(0)
+
+        def do_dialog_verification() -> None:
+            def process_dialog(idx: int) -> None:
+                if idx >= len(dialog_cases):
+                    a.release()
+                    return
+
+                target_w, target_h = dialog_cases[idx]
+                dlg = ChordEditorDialog(
+                    parent_window=None,
+                    config_manager=_check_cm,
+                    layout_name="vowel",
+                    chord="ctrl+shift+KEY_H",
+                )
+                dlg.set_default_size(target_w, target_h)
+                dlg.present()
+
+                def verify_dialog_case() -> bool:
+                    actual_width = dlg.get_width()
+                    effective_w = target_w if actual_width <= 0 else actual_width
+                    worst_overflow = 0.0
+                    worst_info = ""
+
+                    def check_widget(w: Gtk.Widget) -> None:
+                        nonlocal worst_overflow, worst_info
+                        if not w.get_visible() or not w.get_mapped():
+                            return
+                        if isinstance(w, (Gtk.Scrollbar, Gtk.Range)):
+                            return
+                        p = w.get_parent()
+                        while p:
+                            if isinstance(p, (Gtk.Scrollbar, Gtk.Range)):
+                                return
+                            p = p.get_parent()
+                        ok, bounds = w.compute_bounds(dlg)
+                        if ok:
+                            right = bounds.get_x() + bounds.get_width()
+                            overflow = right - effective_w
+                            if overflow > 1.5 and overflow > worst_overflow:
+                                worst_overflow = overflow
+                                worst_info = f"{type(w).__name__} (right={right:.1f})"
+
+                        c = w.get_first_child()
+                        while c:
+                            check_widget(c)
+                            c = c.get_next_sibling()
+
+                    check_widget(dlg)
+                    dlg_status = "PASS" if worst_overflow <= 1.5 else "FAIL"
+                    dialog_results.append({
+                        "size": f"{target_w}x{target_h}",
+                        "width": target_w,
+                        "height": target_h,
+                        "status": dlg_status,
+                        "worst_overflow": worst_overflow,
+                        "details": worst_info or "none",
+                    })
+
+                    dlg.destroy()
+                    GLib.idle_add(lambda: process_dialog(idx + 1))
+                    return False
+
+                GLib.timeout_add(200, verify_dialog_case)
+
+            process_dialog(0)
 
         def process_next() -> bool:
             if not queue:
@@ -566,13 +639,30 @@ def run_layout_check() -> int:
         print(f"{thm:<8} {sz:<10} {'key-selected':<16} {'KEY_B':<12} {str(st['selected']):<20} PASS")
     print("=" * 80 + "\n")
 
+    # Shortcuts Page and Chord Editor Dialog verification summary
+    print("=" * 80)
+    print("SHORTCUTS PAGE & CHORD EDITOR DIALOG RESPONSIVE CHECK (360, 700, 1400 px)")
+    print("=" * 80)
+    shortcuts_results = [r for r in std_results if r["page"] == "shortcuts"]
+    for r in shortcuts_results:
+        sz = f"{r['width']}x{r['height']}"
+        ov = f"{r['worst_overflow']:.1f} px"
+        print(f"Page: shortcuts        Size: {sz:<12} Status: {r['status']:<8} Worst Overflow: {ov:<10} Details: {r['issues']}")
+    for dr in dialog_results:
+        sz = dr["size"]
+        ov = f"{dr['worst_overflow']:.1f} px"
+        print(f"Dialog: ChordEditor    Size: {sz:<12} Status: {dr['status']:<8} Worst Overflow: {ov:<10} Details: {dr['details']}")
+    print("=" * 80 + "\n")
+
     d3b_all_passed = (len(d3b_results) == 4 and all(dr["status"] == "PASS" for dr in d3b_results))
+    dialogs_all_passed = (len(dialog_results) == 3 and all(dr["status"] == "PASS" for dr in dialog_results))
 
     all_passed = (
         pass_count == len(std_results)
         and len(std_results) == 18
         and all(bottom_bar_checks.values())
         and d3b_all_passed
+        and dialogs_all_passed
     )
     return 0 if all_passed else 1
 

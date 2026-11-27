@@ -456,3 +456,23 @@ class DirectEntryPickerDialog(Gtk.Window):
         if text and len(text) == 1 and not text.isspace():
             self.on_select(text)
             self.close()
+
+
+class LetterPickerDialog(SingleLetterPickerDialog):
+    """General letter picker dialog for picking any Ethiopic syllable or letter."""
+
+    def __init__(
+        self,
+        parent_window: Gtk.Window | None,
+        on_select: Callable[[str], None],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(
+            parent_window=parent_window,
+            form_index=1,
+            current_family_forms=None,
+            on_select=on_select,
+            **kwargs,
+        )
+        self.set_title("Choose Ethiopic Letter")
+

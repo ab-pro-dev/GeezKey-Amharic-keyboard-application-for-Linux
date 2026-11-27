@@ -178,9 +178,41 @@ def format_chord_display(chord: str) -> str:
         prefix = "Ctrl+Shift+"
         key_part = chord[len("ctrl+shift+"):]
 
-    if key_part.startswith("KEY_"):
-        key_name = key_part[4:]
-    else:
-        key_name = key_part
+    try:
+        from geezkey.core.v2_editor import KEY_LABEL_MAP
+        key_name = KEY_LABEL_MAP.get(key_part, key_part[4:] if key_part.startswith("KEY_") else key_part)
+    except Exception:
+        key_name = key_part[4:] if key_part.startswith("KEY_") else key_part
 
     return f"{prefix}{key_name}"
+
+
+# Re-export core chord editor functions for convenience
+def set_chord(layout: dict[str, Any], chord: str, value: str, replace: bool = False) -> tuple[bool, str]:
+    from geezkey.core.chords import set_chord as _set_chord
+    return _set_chord(layout, chord, value, replace=replace)
+
+
+def remove_chord(layout: dict[str, Any], chord: str) -> tuple[bool, str]:
+    from geezkey.core.chords import remove_chord as _remove_chord
+    return _remove_chord(layout, chord)
+
+
+def reset_chords(layout: dict[str, Any]) -> tuple[bool, str]:
+    from geezkey.core.chords import reset_chords as _reset_chords
+    return _reset_chords(layout)
+
+
+def find_conflict(layout: dict[str, Any] | None, chord: str) -> str | None:
+    from geezkey.core.chords import find_conflict as _find_conflict
+    return _find_conflict(layout, chord)
+
+
+def validate_chord(chord: str, layout: dict[str, Any] | None = None) -> tuple[bool, str]:
+    from geezkey.core.chords import validate_chord as _validate_chord
+    return _validate_chord(chord, layout=layout)
+
+
+def validate_value(value: Any) -> tuple[bool, str]:
+    return validate_chord_value(value)
+

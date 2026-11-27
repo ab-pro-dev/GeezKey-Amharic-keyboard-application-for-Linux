@@ -1,10 +1,10 @@
-"""Shortcuts page for managing desktop input-source switching shortcuts."""
+"""Shortcuts page for managing desktop input-source switching shortcuts and letter shortcuts."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import gi
 
@@ -18,6 +18,8 @@ except (ValueError, ImportError):
 
 from gi.repository import GLib, Gtk
 
+from geezkey.app.chord_editor_dialog import ChordEditorDialog
+from geezkey.core.chords import reset_chords
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.labialized import effective_chords, format_chord_display
 from geezkey.core.layout_manager import get_active_layout
@@ -34,6 +36,11 @@ from geezkey.services.shortcut_service import (
 TARGET_SCHEMA = "org.gnome.desktop.wm.keybindings"
 TARGET_KEY = "switch-input-source"
 DEFAULT_IBUS_TRIGGER = "['<Super>space']"
+
+NOTE_DEFAULT = "Works while GeezKey Amharic input is on."
+NOTE_CUSTOMIZED = (
+    "These shortcuts no longer follow the key assignments. Use Reset to default to follow them again."
+)
 
 
 def format_confirmation_message(
@@ -199,7 +206,10 @@ def restore_shortcut_default(
     return False, err
 
 
-def build_labialized_flow(config_manager: ConfigManager) -> Gtk.FlowBox:
+def build_labialized_flow(
+    config_manager: ConfigManager,
+    on_card_clicked: Callable[[str], None] | None = None,
+) -> Gtk.FlowBox:
     """Build a wrapping FlowBox displaying labialized letter shortcuts."""
     flow = Gtk.FlowBox()
     flow.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -222,32 +232,44 @@ def build_labialized_flow(config_manager: ConfigManager) -> Gtk.FlowBox:
         layer = 1 if "alt" in k else 0
         return (layer, k.split("+")[-1])
 
+    if not chords:
+        empty_lbl = Gtk.Label(label="No letter shortcuts assigned.")
+        empty_lbl.add_css_class("dim-label")
+        empty_lbl.set_margin_top(12)
+        empty_lbl.set_margin_bottom(12)
+        flow.append(empty_lbl)
+        return flow
+
     for chord_key, char in sorted(chords.items(), key=chord_sort_key):
-        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        card.add_css_class("card")
-        card.add_css_class("chord-card")
-        card.set_margin_start(2)
-        card.set_margin_end(2)
-        card.set_margin_top(2)
-        card.set_margin_bottom(2)
+        btn = Gtk.Button()
+        btn.add_css_class("chord-card-button")
+        btn.add_css_class("card")
+        btn.set_tooltip_text(f"Edit shortcut {format_chord_display(chord_key)}")
+
+        card_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        card_box.set_margin_start(6)
+        card_box.set_margin_end(6)
+        card_box.set_margin_top(4)
+        card_box.set_margin_bottom(4)
 
         lbl_combo = Gtk.Label(label=format_chord_display(chord_key))
         lbl_combo.set_halign(Gtk.Align.START)
-        lbl_combo.set_margin_start(8)
-        lbl_combo.set_margin_top(4)
-        lbl_combo.set_margin_bottom(4)
+        lbl_combo.set_margin_start(4)
 
         lbl_char = Gtk.Label(label=char)
         lbl_char.add_css_class("ethiopic")
         lbl_char.set_halign(Gtk.Align.END)
         lbl_char.set_hexpand(True)
-        lbl_char.set_margin_end(8)
-        lbl_char.set_margin_top(4)
-        lbl_char.set_margin_bottom(4)
+        lbl_char.set_margin_end(4)
 
-        card.append(lbl_combo)
-        card.append(lbl_char)
-        flow.append(card)
+        card_box.append(lbl_combo)
+        card_box.append(lbl_char)
+        btn.set_child(card_box)
+
+        if on_card_clicked:
+            btn.connect("clicked", lambda _b, ck=chord_key: on_card_clicked(ck))
+
+        flow.append(btn)
 
     return flow
 
@@ -336,17 +358,157 @@ if HAS_ADW:
             config_group.add(buttons_box)
             self.add(config_group)
 
-            # 3. Labialized Letters Group
-            lab_group = Adw.PreferencesGroup(
-                title="Labialized letters",
-                description="Works while GeezKey Amharic input is on.",
+            # 3. Letter Shortcuts Group
+            self.lab_group = Adw.PreferencesGroup(
+                title="Letter shortcuts",
+                description=NOTE_DEFAULT,
             )
-            self.labialized_flow = build_labialized_flow(self.config_manager)
-            lab_group.add(self.labialized_flow)
-            self.add(lab_group)
 
-            # Initial conflict check
+            # Header actions: Customized badge, Add shortcut button, "..." menu
+            suffix_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            suffix_box.set_valign(Gtk.Align.CENTER)
+
+            self.badge_customized = Gtk.Label(label="Customized")
+            self.badge_customized.add_css_class("custom-badge")
+            self.badge_customized.set_visible(False)
+            suffix_box.append(self.badge_customized)
+
+            self.btn_add = Gtk.Button.new_from_icon_name("list-add-symbolic")
+            self.btn_add.set_tooltip_text("Add shortcut")
+            self.btn_add.connect("clicked", lambda _: self._open_editor_dialog(None))
+            suffix_box.append(self.btn_add)
+
+            # "..." menu button with "Reset to default"
+            popover = Gtk.Popover()
+            pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            pop_box.set_margin_top(6)
+            pop_box.set_margin_bottom(6)
+            pop_box.set_margin_start(6)
+            pop_box.set_margin_end(6)
+            self.btn_reset_chords = Gtk.Button(label="Reset to default")
+            self.btn_reset_chords.add_css_class("flat")
+
+            def _on_reset_menu_clicked(_: Any) -> None:
+                popover.popdown()
+                self._on_reset_chords_clicked()
+
+            self.btn_reset_chords.connect("clicked", _on_reset_menu_clicked)
+            pop_box.append(self.btn_reset_chords)
+            popover.set_child(pop_box)
+
+            self.btn_menu = Gtk.MenuButton()
+            self.btn_menu.set_icon_name("view-more-symbolic")
+            self.btn_menu.set_tooltip_text("More actions")
+            self.btn_menu.set_popover(popover)
+            suffix_box.append(self.btn_menu)
+
+            self.lab_group.set_header_suffix(suffix_box)
+
+            self.flow_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.lab_group.add(self.flow_container)
+            self.add(self.lab_group)
+
+            # Initial checks & letter shortcuts UI population
             self._check_conflicts()
+            self._refresh_shortcuts_ui()
+
+        def _open_editor_dialog(self, chord: str | None = None) -> None:
+            active_name = get_active_layout(self.config_manager)
+            win = self.get_root() if hasattr(self, "get_root") else None
+            parent_win = win if isinstance(win, Gtk.Window) else None
+            dialog = ChordEditorDialog(
+                parent_window=parent_win,
+                config_manager=self.config_manager,
+                layout_name=active_name,
+                chord=chord,
+                on_saved=self._refresh_shortcuts_ui,
+                on_toast=self._show_toast,
+            )
+            dialog.present()
+
+        def _show_toast(self, msg: str) -> None:
+            win = self.get_root() if hasattr(self, "get_root") else None
+            if win and hasattr(win, "add_toast") and HAS_ADW and hasattr(Adw, "Toast"):
+                win.add_toast(Adw.Toast.new(msg))
+
+        def _on_reset_chords_clicked(self) -> None:
+            win = self.get_root() if hasattr(self, "get_root") else None
+            parent_win = win if isinstance(win, Gtk.Window) else None
+
+            def do_reset() -> None:
+                active_name = get_active_layout(self.config_manager)
+                layout, _ = self.config_manager.load_layout(active_name)
+                if isinstance(layout, dict):
+                    reset_chords(layout)
+                    save_res = self.config_manager.save_layout(active_name, layout)
+                    if save_res.ok:
+                        self._show_toast("Reset letter shortcuts to default. Applies when you click into a text field.")
+                        self._refresh_shortcuts_ui()
+
+            if hasattr(Adw, "AlertDialog"):
+                dialog = Adw.AlertDialog(
+                    heading="Reset all letter shortcuts to default?",
+                    body="Any customized letter shortcuts will be removed. The shortcuts will follow the key assignments again.",
+                )
+                dialog.add_response("cancel", "Cancel")
+                dialog.add_response("reset", "Reset")
+                dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+                dialog.set_default_response("cancel")
+                dialog.set_close_response("cancel")
+
+                def on_dialog_response(_d: Any, response: str) -> None:
+                    if response == "reset":
+                        do_reset()
+
+                dialog.connect("response", on_dialog_response)
+                if parent_win:
+                    dialog.present(parent_win)
+                else:
+                    do_reset()
+            elif hasattr(Gtk, "AlertDialog"):
+                alert = Gtk.AlertDialog(
+                    message="Reset all letter shortcuts to default?",
+                    detail="Any customized letter shortcuts will be removed. The shortcuts will follow the key assignments again.",
+                    buttons=["Cancel", "Reset"],
+                    cancel_button=0,
+                    default_button=1,
+                )
+
+                def on_alert_finish(_a: Any, res: Any) -> None:
+                    try:
+                        if alert.choose_finish(res) == 1:
+                            do_reset()
+                    except Exception:
+                        pass
+
+                alert.choose(parent_win, None, on_alert_finish)
+            else:
+                do_reset()
+
+        def _refresh_shortcuts_ui(self) -> None:
+            active_name = get_active_layout(self.config_manager)
+            try:
+                layout, _ = self.config_manager.load_layout(active_name)
+            except Exception:
+                layout = None
+
+            is_custom = isinstance(layout, dict) and "chords" in layout
+            self.badge_customized.set_visible(is_custom)
+            self.btn_reset_chords.set_sensitive(is_custom)
+            self.lab_group.set_description(NOTE_CUSTOMIZED if is_custom else NOTE_DEFAULT)
+
+            # Rebuild flow
+            while first := self.flow_container.get_first_child():
+                self.flow_container.remove(first)
+
+            new_flow = build_labialized_flow(
+                self.config_manager, on_card_clicked=self._open_editor_dialog
+            )
+            self.flow_container.append(new_flow)
+
+        def reload_layout(self, _layout_key: str | None = None) -> None:
+            """Reload and refresh shortcuts when layout changes."""
+            self._refresh_shortcuts_ui()
 
         def _on_entry_changed(self, _entry: Any) -> None:
             self._check_conflicts()
@@ -395,7 +557,6 @@ if HAS_ADW:
                 TARGET_SCHEMA, TARGET_KEY, formatted_val, conflicts
             )
 
-            # Show explicit confirmation dialog
             parent = self.get_root()
             if hasattr(Adw, "AlertDialog"):
                 dialog = Adw.AlertDialog(
@@ -463,19 +624,25 @@ else:
         """Shortcuts management page fallback for plain GTK 4."""
 
         def __init__(self, config_manager: ConfigManager, **kwargs: Any) -> None:
-            super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16, **kwargs)
-            self.set_margin_top(20)
-            self.set_margin_bottom(20)
-            self.set_margin_start(20)
-            self.set_margin_end(20)
-
+            super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0, **kwargs)
             self.config_manager = config_manager
             self._build_ui()
 
         def _build_ui(self) -> None:
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroller.set_vexpand(True)
+            scroller.set_hexpand(True)
+
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+            content.set_margin_top(20)
+            content.set_margin_bottom(20)
+            content.set_margin_start(20)
+            content.set_margin_end(20)
+
             title = Gtk.Label(label="Shortcuts", halign=Gtk.Align.START)
             title.add_css_class("title-2")
-            self.append(title)
+            content.append(title)
 
             current_bindings = get_current_bindings()
             gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
@@ -487,13 +654,13 @@ else:
                 label=f"GNOME Switch Input: {', '.join(gnome_switch) or '(none)'}",
                 halign=Gtk.Align.START,
             )
-            self.append(self.lbl_gnome)
+            content.append(self.lbl_gnome)
 
             self.lbl_ibus = Gtk.Label(
                 label=f"IBus Hotkey Triggers: {', '.join(ibus_triggers) or '(none)'}",
                 halign=Gtk.Align.START,
             )
-            self.append(self.lbl_ibus)
+            content.append(self.lbl_ibus)
 
             # Entry
             entry_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -502,11 +669,11 @@ else:
             self.entry_shortcut.set_text("<Control>space")
             self.entry_shortcut.connect("changed", lambda _: self._check_conflicts())
             entry_box.append(self.entry_shortcut)
-            self.append(entry_box)
+            content.append(entry_box)
 
             # Conflict label
             self.lbl_conflict = Gtk.Label(label="", halign=Gtk.Align.START)
-            self.append(self.lbl_conflict)
+            content.append(self.lbl_conflict)
 
             # Buttons
             btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -517,21 +684,141 @@ else:
             self.btn_restore = Gtk.Button(label="Restore Default")
             self.btn_restore.connect("clicked", lambda _: self._on_restore_clicked())
             btn_box.append(self.btn_restore)
-            self.append(btn_box)
+            content.append(btn_box)
 
-            # Labialized letters section
-            lab_title = Gtk.Label(label="Labialized letters", halign=Gtk.Align.START)
+            # Letter shortcuts header
+            sec_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            sec_header.set_margin_top(16)
+
+            lab_title = Gtk.Label(label="Letter shortcuts", halign=Gtk.Align.START)
             lab_title.add_css_class("title-3")
-            self.append(lab_title)
+            sec_header.append(lab_title)
 
-            lab_note = Gtk.Label(label="Works while GeezKey Amharic input is on.", halign=Gtk.Align.START)
-            lab_note.add_css_class("dim-label")
-            self.append(lab_note)
+            self.badge_customized = Gtk.Label(label="Customized")
+            self.badge_customized.add_css_class("custom-badge")
+            self.badge_customized.set_visible(False)
+            sec_header.append(self.badge_customized)
 
-            self.labialized_flow = build_labialized_flow(self.config_manager)
-            self.append(self.labialized_flow)
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            sec_header.append(spacer)
+
+            self.btn_add = Gtk.Button.new_from_icon_name("list-add-symbolic")
+            self.btn_add.set_tooltip_text("Add shortcut")
+            self.btn_add.connect("clicked", lambda _: self._open_editor_dialog(None))
+            sec_header.append(self.btn_add)
+
+            # "..." menu button with "Reset to default"
+            popover = Gtk.Popover()
+            pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            pop_box.set_margin_top(6)
+            pop_box.set_margin_bottom(6)
+            pop_box.set_margin_start(6)
+            pop_box.set_margin_end(6)
+            self.btn_reset_chords = Gtk.Button(label="Reset to default")
+            self.btn_reset_chords.add_css_class("flat")
+
+            def _on_reset_menu_clicked(_: Any) -> None:
+                popover.popdown()
+                self._on_reset_chords_clicked()
+
+            self.btn_reset_chords.connect("clicked", _on_reset_menu_clicked)
+            pop_box.append(self.btn_reset_chords)
+            popover.set_child(pop_box)
+
+            self.btn_menu = Gtk.MenuButton()
+            self.btn_menu.set_icon_name("view-more-symbolic")
+            self.btn_menu.set_tooltip_text("More actions")
+            self.btn_menu.set_popover(popover)
+            sec_header.append(self.btn_menu)
+
+            content.append(sec_header)
+
+            self.lbl_lab_note = Gtk.Label(label=NOTE_DEFAULT, halign=Gtk.Align.START)
+            self.lbl_lab_note.add_css_class("dim-label")
+            content.append(self.lbl_lab_note)
+
+            self.flow_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            content.append(self.flow_container)
+
+            scroller.set_child(content)
+            self.append(scroller)
 
             self._check_conflicts()
+            self._refresh_shortcuts_ui()
+
+        def _open_editor_dialog(self, chord: str | None = None) -> None:
+            active_name = get_active_layout(self.config_manager)
+            win = self.get_root() if hasattr(self, "get_root") else None
+            parent_win = win if isinstance(win, Gtk.Window) else None
+            dialog = ChordEditorDialog(
+                parent_window=parent_win,
+                config_manager=self.config_manager,
+                layout_name=active_name,
+                chord=chord,
+                on_saved=self._refresh_shortcuts_ui,
+                on_toast=self._show_toast,
+            )
+            dialog.present()
+
+        def _show_toast(self, _msg: str) -> None:
+            pass
+
+        def _on_reset_chords_clicked(self) -> None:
+            win = self.get_root() if hasattr(self, "get_root") else None
+            parent_win = win if isinstance(win, Gtk.Window) else None
+
+            def do_reset() -> None:
+                active_name = get_active_layout(self.config_manager)
+                layout, _ = self.config_manager.load_layout(active_name)
+                if isinstance(layout, dict):
+                    reset_chords(layout)
+                    save_res = self.config_manager.save_layout(active_name, layout)
+                    if save_res.ok:
+                        self._refresh_shortcuts_ui()
+
+            if hasattr(Gtk, "AlertDialog"):
+                alert = Gtk.AlertDialog(
+                    message="Reset all letter shortcuts to default?",
+                    detail="Any customized letter shortcuts will be removed. The shortcuts will follow the key assignments again.",
+                    buttons=["Cancel", "Reset"],
+                    cancel_button=0,
+                    default_button=1,
+                )
+
+                def on_alert_finish(_a: Any, res: Any) -> None:
+                    try:
+                        if alert.choose_finish(res) == 1:
+                            do_reset()
+                    except Exception:
+                        pass
+
+                alert.choose(parent_win, None, on_alert_finish)
+            else:
+                do_reset()
+
+        def _refresh_shortcuts_ui(self) -> None:
+            active_name = get_active_layout(self.config_manager)
+            try:
+                layout, _ = self.config_manager.load_layout(active_name)
+            except Exception:
+                layout = None
+
+            is_custom = isinstance(layout, dict) and "chords" in layout
+            self.badge_customized.set_visible(is_custom)
+            self.btn_reset_chords.set_sensitive(is_custom)
+            self.lbl_lab_note.set_text(NOTE_CUSTOMIZED if is_custom else NOTE_DEFAULT)
+
+            while first := self.flow_container.get_first_child():
+                self.flow_container.remove(first)
+
+            new_flow = build_labialized_flow(
+                self.config_manager, on_card_clicked=self._open_editor_dialog
+            )
+            self.flow_container.append(new_flow)
+
+        def reload_layout(self, _layout_key: str | None = None) -> None:
+            self._refresh_shortcuts_ui()
 
         def _check_conflicts(self) -> None:
             proposed = self.entry_shortcut.get_text().strip()

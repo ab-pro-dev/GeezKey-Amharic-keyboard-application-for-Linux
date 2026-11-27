@@ -364,7 +364,7 @@ class V2LayoutEditSession:
         return True, f"Reset {layer}.{key} to default"
 
     def reset_all(self) -> tuple[bool, str]:
-        """Reset all layer assignments back to bundled default values."""
+        """Reset all layer assignments and custom shortcuts back to bundled default values."""
         default_layers = self._default.get("layers", {})
         self._current["layers"] = {}
         for layer_name in ("base", "shift"):
@@ -376,6 +376,9 @@ class V2LayoutEditSession:
                 else:
                     copied_layer[k] = v
             self._current["layers"][layer_name] = copied_layer
+
+        # Remove custom chords on reset all
+        self._current.pop("chords", None)
 
         return True, "Reset all key assignments to default"
 

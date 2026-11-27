@@ -96,6 +96,8 @@ if HAS_ADW:
                     self.layout_page.reload_layout(layout_key)
                 if hasattr(self, "assignments_page") and hasattr(self.assignments_page, "reload_layout"):
                     self.assignments_page.reload_layout(layout_key)
+                if hasattr(self, "shortcuts_page") and hasattr(self.shortcuts_page, "reload_layout"):
+                    self.shortcuts_page.reload_layout(layout_key)
 
             self.home_page = HomePage(
                 config_manager=config_manager,
@@ -405,6 +407,8 @@ else:
                     self.layout_page.reload_layout(layout_key)
                 if hasattr(self, "assignments_page") and hasattr(self.assignments_page, "reload_layout"):
                     self.assignments_page.reload_layout(layout_key)
+                if hasattr(self, "shortcuts_page") and hasattr(self.shortcuts_page, "reload_layout"):
+                    self.shortcuts_page.reload_layout(layout_key)
 
             self.home_page = HomePage(
                 config_manager=config_manager,
