@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from geezkey.core.chords import (
-    check_language_switch_conflict,
+    ChordEditorViewModel,
     find_conflict,
     get_known_keys,
     remove_chord,
@@ -102,23 +102,54 @@ def test_set_chord_with_replace_overwrites(sample_layout):
     assert effective_chords(sample_layout)["ctrl+shift+KEY_L"] == "ሏ"
 
 
-def test_set_chord_refuses_language_switch_conflict(sample_layout):
-    """Chord matching the desktop language-switch shortcut is refused with explanation."""
-    with patch("geezkey.services.shortcut_service.get_current_bindings") as mock_bindings:
-        mock_bindings.return_value = {
-            ("org.gnome.desktop.wm.keybindings", "switch-input-source"): ["<Control><Shift>k"]
-        }
-        ok, err = set_chord(sample_layout, "ctrl+shift+KEY_K", "ኳ")
-        assert ok is False
-        assert "conflicts with the desktop language-switch shortcut" in err
-
-
 def test_set_chord_refuses_modifier_keys(sample_layout):
-    """Chord on modifier keys is rejected."""
+    """Chord on modifier keys is rejected with friendly text."""
     for mod_key in ("KEY_LEFTSHIFT", "KEY_LEFTCTRL", "KEY_LEFTALT", "KEY_CAPSLOCK"):
         ok, err = set_chord(sample_layout, f"ctrl+shift+{mod_key}", "ሀ")
         assert ok is False
-        assert "Modifier keys cannot be used" in err
+        assert "Modifier keys (Shift, Ctrl, Alt) cannot be used" in err
+
+
+def test_chord_editor_viewmodel_dialog_logic(sample_layout):
+    """Dialog view-model handles prefill, initial clean state, validation, and friendly texts."""
+    # 1. Prefill existing chord (Ctrl+Shift+L -> ሏ)
+    vm_edit = ChordEditorViewModel(sample_layout, chord="ctrl+shift+KEY_L")
+    assert vm_edit.is_edit is True
+    assert vm_edit.output_char == "ሏ"
+    assert vm_edit.key_caps == ["Ctrl", "Shift", "L"]
+    assert vm_edit.visible_error is None
+    assert vm_edit.can_save is True
+
+    # 2. Add mode: no error on open, Save disabled until valid input
+    vm_add = ChordEditorViewModel(sample_layout, chord=None)
+    assert vm_add.is_edit is False
+    assert vm_add.output_char == ""
+    assert vm_add.visible_error is None
+    assert vm_add.can_save is False
+
+    # 3. Error after invalid input (empty or too long or control char), friendly texts
+    vm_edit.set_output_char("")
+    assert vm_edit.can_save is False
+    assert vm_edit.visible_error == "Type 1 to 4 characters, or press Choose letter..."
+
+    vm_edit.set_output_char("12345")
+    assert vm_edit.can_save is False
+    assert vm_edit.visible_error == "Use at most 4 characters."
+
+    vm_edit.set_output_char("\x01")
+    assert vm_edit.can_save is False
+    assert vm_edit.visible_error == "Special control characters cannot be used here."
+
+    # 4. Valid input enables Save and clears error
+    vm_edit.set_output_char("ሏ")
+    assert vm_edit.can_save is True
+    assert vm_edit.visible_error is None
+
+    # 5. Occupied combination asks to replace
+    vm_edit.set_key_name("KEY_H")
+    status, msg = vm_edit.attempt_save()
+    assert status == "confirm_replace"
+    assert msg == "Already assigned to 'ኋ'. Replace it?"
 
 
 def test_remove_chord_removes_one_others_remain(sample_layout):

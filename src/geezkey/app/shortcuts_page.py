@@ -1,9 +1,11 @@
-"""Shortcuts page for managing desktop input-source switching shortcuts and letter shortcuts."""
+"""Shortcuts page for switching help and customizable letter shortcuts."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import os
+import shutil
+import subprocess
 from typing import Any, Callable
 
 import gi
@@ -16,26 +18,21 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gtk
 
 from geezkey.app.chord_editor_dialog import ChordEditorDialog
 from geezkey.core.chords import reset_chords
-from geezkey.core.config_manager import ConfigManager
+from geezkey.core.config_manager import ConfigManager, write_private_json
 from geezkey.core.labialized import effective_chords, format_chord_display
 from geezkey.core.layout_manager import get_active_layout
-from geezkey.services.shortcut_service import (
-    backup_current_binding,
-    detect_conflict,
-    get_current_bindings,
-    normalize_accelerator,
-    normalize_binding,
-    restore_binding,
-    set_binding,
-)
+from geezkey.services.shortcut_service import restore_legacy_backup_entry
 
-TARGET_SCHEMA = "org.gnome.desktop.wm.keybindings"
-TARGET_KEY = "switch-input-source"
-DEFAULT_IBUS_TRIGGER = "['<Super>space']"
+SWITCHING_HELP_TITLE = "Switching between English and Amharic"
+SWITCHING_HELP_TEXT = (
+    "Use your desktop's input source key. On GNOME and Ubuntu the default is "
+    "Super+Space. You can also click the language indicator (en / am) in the "
+    "top bar. To change the key, open your system keyboard settings."
+)
 
 NOTE_DEFAULT = "Works while GeezKey Amharic input is on."
 NOTE_CUSTOMIZED = (
@@ -43,174 +40,120 @@ NOTE_CUSTOMIZED = (
 )
 
 
-def format_confirmation_message(
-    schema: str, key: str, proposed_value: str, conflicts: list[str]
-) -> str:
-    """Format human-readable confirmation text for shortcut modification."""
-    msg = (
-        f"You are about to change the desktop input switching shortcut:\n\n"
-        f"• Setting: {schema} {key}\n"
-        f"• New Value: {proposed_value}\n"
-    )
-    if conflicts:
-        msg += "\n⚠️ Potential Conflicts Detected:\n"
-        for conflict in conflicts:
-            msg += f"  - {conflict}\n"
-        msg += "\nApplying this change may interfere with existing shortcut triggers."
-    else:
-        msg += "\n✓ No known shortcut conflicts detected."
+def detect_keyboard_settings_command(
+    xdg_current_desktop: str | None = None,
+    which_fn: Callable[[str], str | None] = shutil.which,
+) -> list[str] | None:
+    """Return command argv for the desktop's keyboard settings tool, or None if unavailable."""
+    desktop = (
+        xdg_current_desktop
+        if xdg_current_desktop is not None
+        else os.environ.get("XDG_CURRENT_DESKTOP", "")
+    ).lower()
 
-    msg += "\n\nWould you like to apply this shortcut?"
-    return msg
+    candidates: list[list[str]] = []
+    if "gnome" in desktop or "ubuntu" in desktop or "unity" in desktop:
+        candidates.append(["gnome-control-center", "keyboard"])
+    elif "cinnamon" in desktop:
+        candidates.append(["cinnamon-settings", "keyboard"])
+    elif "xfce" in desktop:
+        candidates.append(["xfce4-keyboard-settings"])
 
-
-def can_apply_shortcut(proposed: str, current_bindings_list: list[str]) -> bool:
-    """Check if proposed shortcut is non-empty and differs from current."""
-    cleaned = proposed.strip()
-    if not cleaned:
-        return False
-
-    ok, canonical_or_err = normalize_accelerator(cleaned)
-    if not ok:
-        return False
-
-    proposed_norm = normalize_binding(canonical_or_err)
-    for existing in current_bindings_list:
-        if normalize_binding(existing) == proposed_norm:
-            return False
-
-    return True
-
-
-def load_shortcut_backup(
-    config_manager: ConfigManager, schema: str, key: str
-) -> str | None:
-    """Read backed up shortcut value from config.json."""
-    if not config_manager.config_file.is_file():
-        return None
-
-    try:
-        with open(config_manager.config_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, dict):
-                backups = data.get("shortcuts_backup", {})
-                if isinstance(backups, dict):
-                    val = backups.get(f"{schema} {key}")
-                    if isinstance(val, str):
-                        return val
-    except Exception:
-        pass
+    for cmd in candidates:
+        try:
+            if which_fn(cmd[0]) is not None:
+                return cmd
+        except Exception:
+            pass
     return None
 
 
-def save_shortcut_backup(
-    config_manager: ConfigManager, schema: str, key: str, value: str
-) -> None:
-    """Store backed up shortcut value in config.json."""
-    config_manager.ensure_initialized()
-    data: dict[str, Any] = {}
-    if config_manager.config_file.is_file():
-        try:
-            with open(config_manager.config_file, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-                if isinstance(loaded, dict):
-                    data = loaded
-        except Exception:
-            data = {}
-
-    backups = data.setdefault("shortcuts_backup", {})
-    if not isinstance(backups, dict):
-        data["shortcuts_backup"] = {}
-        backups = data["shortcuts_backup"]
-
-    backups[f"{schema} {key}"] = value
+def open_keyboard_settings(
+    cmd: list[str] | None = None,
+) -> tuple[bool, str]:
+    """Start the desktop's keyboard settings tool without a shell. Never raises."""
+    if cmd is None:
+        cmd = detect_keyboard_settings_command()
+    if not cmd:
+        return False, "No desktop keyboard settings tool found."
 
     try:
-        from geezkey.core.config_manager import write_private_json
-        write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
-    except Exception:
-        pass
+        subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return True, f"Opened {' '.join(cmd)}"
+    except Exception as exc:
+        return False, f"Could not open keyboard settings: {exc}"
 
 
-def clear_shortcut_backup(
-    config_manager: ConfigManager, schema: str, key: str
-) -> None:
-    """Remove a backed-up shortcut from config.json."""
+def has_nonempty_shortcuts_backup(config_manager: ConfigManager) -> bool:
+    """Return True if config.json has a non-empty legacy shortcuts_backup dict."""
     if not config_manager.config_file.is_file():
-        return
+        return False
     try:
         with open(config_manager.config_file, "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             backups = data.get("shortcuts_backup")
-            if isinstance(backups, dict):
-                backup_key = f"{schema} {key}"
-                if backup_key in backups:
-                    del backups[backup_key]
-                    from geezkey.core.config_manager import write_private_json
-                    write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
+            return isinstance(backups, dict) and len(backups) > 0
     except Exception:
         pass
+    return False
 
 
-def apply_shortcut(
+def restore_legacy_shortcuts_backup(
     config_manager: ConfigManager,
-    proposed_text: str,
-    schema: str = TARGET_SCHEMA,
-    key: str = TARGET_KEY,
+    restore_fn: Callable[[str, str, str], tuple[bool, str]] = restore_legacy_backup_entry,
 ) -> tuple[bool, str]:
-    """Validate, canonicalize, back up (first time only), and set shortcut.
+    """Restore any legacy shortcuts_backup entries and remove the backup key.
 
-    Never raises; returns (success, error_or_canonical).
+    Never raises; returns (success, message).
     """
-    ok, canonical_or_err = normalize_accelerator(proposed_text)
-    if not ok:
-        return False, canonical_or_err
-
-    canonical = canonical_or_err
-    formatted_val = f"['{canonical}']"
-
-    # Backup current value ONLY if no backup exists yet
-    existing_backup = load_shortcut_backup(config_manager, schema, key)
-    if existing_backup is None:
-        current_raw = backup_current_binding(schema, key)
-        save_shortcut_backup(config_manager, schema, key, current_raw)
-
-    set_ok, err = set_binding(schema, key, formatted_val)
-    if not set_ok:
-        return False, err
-    return True, canonical
-
-
-def restore_shortcut_default(
-    config_manager: ConfigManager,
-    schema: str = TARGET_SCHEMA,
-    key: str = TARGET_KEY,
-) -> tuple[bool, str]:
-    """Restore backed up shortcut and clear the backup from config.
-
-    If no backup exists, returns (False, "Nothing to restore") without modifying anything.
-    """
-    backup_val = load_shortcut_backup(config_manager, schema, key)
-    if backup_val is None:
+    if not config_manager.config_file.is_file():
         return False, "Nothing to restore"
 
-    restore_val = backup_val
-    if not restore_val.strip() or restore_val.strip() in ("[]", "@as []"):
-        restore_val = "@as []"
+    try:
+        with open(config_manager.config_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as exc:
+        return False, f"Could not read config: {exc}"
 
-    ok, err = restore_binding(schema, key, restore_val)
-    if ok:
-        clear_shortcut_backup(config_manager, schema, key)
-        return True, "Restored original shortcut"
-    return False, err
+    if not isinstance(data, dict):
+        return False, "Nothing to restore"
+
+    backups = data.get("shortcuts_backup")
+    if not isinstance(backups, dict) or len(backups) == 0:
+        return False, "Nothing to restore"
+
+    errors: list[str] = []
+    for entry_key, raw_val in list(backups.items()):
+        if not isinstance(entry_key, str) or " " not in entry_key:
+            continue
+        schema, key_name = entry_key.split(" ", 1)
+        ok, msg = restore_fn(schema, key_name, str(raw_val))
+        if not ok:
+            errors.append(msg)
+
+    # Clear the backup key from config.json
+    data.pop("shortcuts_backup", None)
+    try:
+        write_private_json(config_manager.config_file, data, dir=config_manager.config_dir)
+    except Exception as exc:
+        return False, f"Failed to update config: {exc}"
+
+    if errors:
+        return True, f"Cleared backup ({'; '.join(errors)})"
+    return True, "Restored your previous system shortcuts"
 
 
 def build_labialized_flow(
     config_manager: ConfigManager,
     on_card_clicked: Callable[[str], None] | None = None,
 ) -> Gtk.FlowBox:
-    """Build a wrapping FlowBox displaying labialized letter shortcuts."""
+    """Build a wrapping FlowBox displaying customizable letter shortcuts."""
     flow = Gtk.FlowBox()
     flow.set_selection_mode(Gtk.SelectionMode.NONE)
     flow.set_max_children_per_line(100)
@@ -286,79 +229,57 @@ if HAS_ADW:
             self._build_ui()
 
         def _build_ui(self) -> None:
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get(
-                (TARGET_SCHEMA, TARGET_KEY), []
-            )
-            ibus_triggers = current_bindings.get(
-                ("org.freedesktop.ibus.general.hotkey", "trigger"), []
+            # 1. Switching between English and Amharic help card
+            help_group = Adw.PreferencesGroup(
+                title=SWITCHING_HELP_TITLE,
             )
 
-            # 1. Current Bindings Group
-            current_group = Adw.PreferencesGroup(
-                title="Current System Bindings",
-                description="Input source switching shortcuts currently active",
+            help_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            help_card.add_css_class("card")
+            help_card.set_margin_top(4)
+            help_card.set_margin_bottom(4)
+
+            help_lbl = Gtk.Label(label=SWITCHING_HELP_TEXT, halign=Gtk.Align.START)
+            help_lbl.set_wrap(True)
+            help_lbl.set_margin_top(12)
+            help_lbl.set_margin_start(14)
+            help_lbl.set_margin_end(14)
+            help_card.append(help_lbl)
+
+            actions_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            actions_row.set_margin_start(14)
+            actions_row.set_margin_end(14)
+            actions_row.set_margin_bottom(12)
+
+            settings_cmd = detect_keyboard_settings_command()
+            self.btn_open_settings = Gtk.Button(label="Open Keyboard Settings")
+            self.btn_open_settings.connect(
+                "clicked", lambda _: self._on_open_settings_clicked()
             )
+            self.btn_open_settings.set_visible(settings_cmd is not None)
+            actions_row.append(self.btn_open_settings)
 
-            self.row_gnome = Adw.ActionRow(
-                title="GNOME Switch Input Source",
-                subtitle=GLib.markup_escape_text(", ".join(gnome_switch) or "(none)"),
+            self.btn_restore_legacy = Gtk.Button(
+                label="Restore my previous system shortcuts"
             )
-            self.row_gnome.set_use_markup(False)
-            current_group.add(self.row_gnome)
-
-            self.row_ibus = Adw.ActionRow(
-                title="IBus Hotkey Triggers",
-                subtitle=GLib.markup_escape_text(", ".join(ibus_triggers) or "(none)"),
+            self.btn_restore_legacy.add_css_class("flat")
+            self.btn_restore_legacy.connect(
+                "clicked", lambda _: self._on_restore_legacy_clicked()
             )
-            self.row_ibus.set_use_markup(False)
-            current_group.add(self.row_ibus)
-            self.add(current_group)
-
-            # 2. Configure Shortcut Group
-            config_group = Adw.PreferencesGroup(
-                title="Configure Input Switching Shortcut",
-                description="Set the global keyboard shortcut to toggle GeezKey",
+            self.btn_restore_legacy.set_visible(
+                has_nonempty_shortcuts_backup(self.config_manager)
             )
+            actions_row.append(self.btn_restore_legacy)
 
-            # Entry row
-            self.entry_row = Adw.EntryRow()
-            self.entry_row.set_use_markup(False)
-            self.entry_row.set_title("Proposed Shortcut (e.g. <Control>space)")
-            self.entry_row.set_text("<Control>space")
-            self.entry_row.connect("changed", self._on_entry_changed)
-            config_group.add(self.entry_row)
+            if settings_cmd is not None or has_nonempty_shortcuts_backup(self.config_manager):
+                help_card.append(actions_row)
+            else:
+                help_lbl.set_margin_bottom(12)
 
-            # Conflict warning row
-            self.conflict_row = Adw.ActionRow(
-                title="Conflict Status",
-                subtitle="Checking...",
-            )
-            self.conflict_row.set_use_markup(False)
-            config_group.add(self.conflict_row)
+            help_group.add(help_card)
+            self.add(help_group)
 
-            # Buttons row
-            buttons_box = Gtk.Box(
-                orientation=Gtk.Orientation.HORIZONTAL,
-                spacing=12,
-                halign=Gtk.Align.END,
-                margin_top=12,
-                margin_bottom=8,
-            )
-
-            self.btn_restore = Gtk.Button(label="Restore Default")
-            self.btn_restore.connect("clicked", self._on_restore_clicked)
-            buttons_box.append(self.btn_restore)
-
-            self.btn_apply = Gtk.Button(label="Apply Shortcut")
-            self.btn_apply.add_css_class("suggested-action")
-            self.btn_apply.connect("clicked", self._on_apply_clicked)
-            buttons_box.append(self.btn_apply)
-
-            config_group.add(buttons_box)
-            self.add(config_group)
-
-            # 3. Letter Shortcuts Group
+            # 2. Letter Shortcuts Group
             self.lab_group = Adw.PreferencesGroup(
                 title="Letter shortcuts",
                 description=NOTE_DEFAULT,
@@ -398,7 +319,7 @@ if HAS_ADW:
 
             self.btn_menu = Gtk.MenuButton()
             self.btn_menu.set_icon_name("view-more-symbolic")
-            self.btn_menu.set_tooltip_text("More actions")
+            self.btn_menu.set_tooltip_text("More")
             self.btn_menu.set_popover(popover)
             suffix_box.append(self.btn_menu)
 
@@ -408,9 +329,19 @@ if HAS_ADW:
             self.lab_group.add(self.flow_container)
             self.add(self.lab_group)
 
-            # Initial checks & letter shortcuts UI population
-            self._check_conflicts()
             self._refresh_shortcuts_ui()
+
+        def _on_open_settings_clicked(self) -> None:
+            ok, msg = open_keyboard_settings()
+            if not ok:
+                self._show_toast(msg)
+
+        def _on_restore_legacy_clicked(self) -> None:
+            ok, msg = restore_legacy_shortcuts_backup(self.config_manager)
+            self.btn_restore_legacy.set_visible(
+                has_nonempty_shortcuts_backup(self.config_manager)
+            )
+            self._show_toast(msg)
 
         def _open_editor_dialog(self, chord: str | None = None) -> None:
             active_name = get_active_layout(self.config_manager)
@@ -510,114 +441,6 @@ if HAS_ADW:
             """Reload and refresh shortcuts when layout changes."""
             self._refresh_shortcuts_ui()
 
-        def _on_entry_changed(self, _entry: Any) -> None:
-            self._check_conflicts()
-
-        def _check_conflicts(self) -> None:
-            proposed = self.entry_row.get_text().strip()
-            if not proposed:
-                self.btn_apply.set_sensitive(False)
-                self.conflict_row.set_subtitle("Enter a shortcut to test for conflicts.")
-                return
-
-            ok, canonical_or_err = normalize_accelerator(proposed)
-            if not ok:
-                self.btn_apply.set_sensitive(False)
-                self.conflict_row.set_subtitle(f"⚠️ {canonical_or_err}")
-                return
-
-            canonical = canonical_or_err
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-
-            can_apply = can_apply_shortcut(canonical, gnome_switch)
-            self.btn_apply.set_sensitive(can_apply)
-
-            conflicts = detect_conflict(canonical, current_bindings)
-            if conflicts:
-                self.conflict_row.set_subtitle(f"⚠️ {'; '.join(conflicts)}")
-            else:
-                self.conflict_row.set_subtitle("✓ No conflicts detected.")
-
-        def _on_apply_clicked(self, _btn: Gtk.Button) -> None:
-            proposed = self.entry_row.get_text().strip()
-            if not proposed:
-                return
-
-            ok, canonical_or_err = normalize_accelerator(proposed)
-            if not ok:
-                self.conflict_row.set_subtitle(f"⚠️ {canonical_or_err}")
-                return
-
-            canonical = canonical_or_err
-            current_bindings = get_current_bindings()
-            conflicts = detect_conflict(canonical, current_bindings)
-            formatted_val = f"['{canonical}']"
-            msg = format_confirmation_message(
-                TARGET_SCHEMA, TARGET_KEY, formatted_val, conflicts
-            )
-
-            parent = self.get_root()
-            if hasattr(Adw, "AlertDialog"):
-                dialog = Adw.AlertDialog(
-                    heading="Confirm Shortcut Change",
-                    body=msg,
-                )
-                dialog.add_response("cancel", "Cancel")
-                dialog.add_response("apply", "Apply")
-                dialog.set_response_appearance("apply", Adw.ResponseAppearance.SUGGESTED)
-                dialog.set_default_response("cancel")
-                dialog.set_close_response("cancel")
-
-                def on_dialog_response(_d: Any, response: str) -> None:
-                    if response == "apply":
-                        self._apply_shortcut(proposed)
-
-                dialog.connect("response", on_dialog_response)
-                dialog.present(parent)
-            elif hasattr(Gtk, "AlertDialog"):
-                alert = Gtk.AlertDialog(
-                    message="Confirm Shortcut Change",
-                    detail=msg,
-                    buttons=["Cancel", "Apply"],
-                    cancel_button=0,
-                    default_button=1,
-                )
-
-                def on_alert_finish(_a: Any, res: Any) -> None:
-                    try:
-                        if alert.choose_finish(res) == 1:
-                            self._apply_shortcut(proposed)
-                    except Exception:
-                        pass
-
-                alert.choose(parent, None, on_alert_finish)
-
-        def _apply_shortcut(self, proposed: str) -> None:
-            ok, msg = apply_shortcut(self.config_manager, proposed, TARGET_SCHEMA, TARGET_KEY)
-            self._refresh_display()
-            if not ok:
-                self.conflict_row.set_subtitle(f"Error applying shortcut: {msg}")
-
-        def _on_restore_clicked(self, _btn: Gtk.Button) -> None:
-            ok, msg = restore_shortcut_default(self.config_manager, TARGET_SCHEMA, TARGET_KEY)
-            if ok:
-                self._refresh_display()
-                self.conflict_row.set_subtitle("✓ Restored original shortcut")
-            else:
-                self.conflict_row.set_subtitle(msg)
-
-        def _refresh_display(self) -> None:
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-            ibus_triggers = current_bindings.get(
-                ("org.freedesktop.ibus.general.hotkey", "trigger"), []
-            )
-
-            self.row_gnome.set_subtitle(GLib.markup_escape_text(", ".join(gnome_switch) or "(none)"))
-            self.row_ibus.set_subtitle(GLib.markup_escape_text(", ".join(ibus_triggers) or "(none)"))
-            self._check_conflicts()
-
 else:
 
     class ShortcutsPage(Gtk.Box):
@@ -644,51 +467,54 @@ else:
             title.add_css_class("title-2")
             content.append(title)
 
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-            ibus_triggers = current_bindings.get(
-                ("org.freedesktop.ibus.general.hotkey", "trigger"), []
+            # 1. Switching help card
+            help_title = Gtk.Label(label=SWITCHING_HELP_TITLE, halign=Gtk.Align.START)
+            help_title.add_css_class("title-3")
+            content.append(help_title)
+
+            help_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            help_card.add_css_class("card")
+
+            help_lbl = Gtk.Label(label=SWITCHING_HELP_TEXT, halign=Gtk.Align.START)
+            help_lbl.set_wrap(True)
+            help_lbl.set_margin_top(10)
+            help_lbl.set_margin_start(12)
+            help_lbl.set_margin_end(12)
+            help_card.append(help_lbl)
+
+            actions_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            actions_row.set_margin_start(12)
+            actions_row.set_margin_end(12)
+            actions_row.set_margin_bottom(10)
+
+            settings_cmd = detect_keyboard_settings_command()
+            self.btn_open_settings = Gtk.Button(label="Open Keyboard Settings")
+            self.btn_open_settings.connect("clicked", lambda _: open_keyboard_settings())
+            self.btn_open_settings.set_visible(settings_cmd is not None)
+            actions_row.append(self.btn_open_settings)
+
+            self.btn_restore_legacy = Gtk.Button(
+                label="Restore my previous system shortcuts"
             )
-
-            self.lbl_gnome = Gtk.Label(
-                label=f"GNOME Switch Input: {', '.join(gnome_switch) or '(none)'}",
-                halign=Gtk.Align.START,
+            self.btn_restore_legacy.add_css_class("flat")
+            self.btn_restore_legacy.connect(
+                "clicked", lambda _: self._on_restore_legacy_clicked()
             )
-            content.append(self.lbl_gnome)
-
-            self.lbl_ibus = Gtk.Label(
-                label=f"IBus Hotkey Triggers: {', '.join(ibus_triggers) or '(none)'}",
-                halign=Gtk.Align.START,
+            self.btn_restore_legacy.set_visible(
+                has_nonempty_shortcuts_backup(self.config_manager)
             )
-            content.append(self.lbl_ibus)
+            actions_row.append(self.btn_restore_legacy)
 
-            # Entry
-            entry_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            entry_box.append(Gtk.Label(label="Proposed Shortcut:"))
-            self.entry_shortcut = Gtk.Entry()
-            self.entry_shortcut.set_text("<Control>space")
-            self.entry_shortcut.connect("changed", lambda _: self._check_conflicts())
-            entry_box.append(self.entry_shortcut)
-            content.append(entry_box)
+            if settings_cmd is not None or has_nonempty_shortcuts_backup(self.config_manager):
+                help_card.append(actions_row)
+            else:
+                help_lbl.set_margin_bottom(10)
 
-            # Conflict label
-            self.lbl_conflict = Gtk.Label(label="", halign=Gtk.Align.START)
-            content.append(self.lbl_conflict)
+            content.append(help_card)
 
-            # Buttons
-            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            self.btn_apply = Gtk.Button(label="Apply Shortcut")
-            self.btn_apply.connect("clicked", lambda _: self._on_apply_clicked())
-            btn_box.append(self.btn_apply)
-
-            self.btn_restore = Gtk.Button(label="Restore Default")
-            self.btn_restore.connect("clicked", lambda _: self._on_restore_clicked())
-            btn_box.append(self.btn_restore)
-            content.append(btn_box)
-
-            # Letter shortcuts header
+            # 2. Letter shortcuts header
             sec_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            sec_header.set_margin_top(16)
+            sec_header.set_margin_top(8)
 
             lab_title = Gtk.Label(label="Letter shortcuts", halign=Gtk.Align.START)
             lab_title.add_css_class("title-3")
@@ -728,7 +554,7 @@ else:
 
             self.btn_menu = Gtk.MenuButton()
             self.btn_menu.set_icon_name("view-more-symbolic")
-            self.btn_menu.set_tooltip_text("More actions")
+            self.btn_menu.set_tooltip_text("More")
             self.btn_menu.set_popover(popover)
             sec_header.append(self.btn_menu)
 
@@ -736,6 +562,7 @@ else:
 
             self.lbl_lab_note = Gtk.Label(label=NOTE_DEFAULT, halign=Gtk.Align.START)
             self.lbl_lab_note.add_css_class("dim-label")
+            self.lbl_lab_note.set_wrap(True)
             content.append(self.lbl_lab_note)
 
             self.flow_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -744,8 +571,13 @@ else:
             scroller.set_child(content)
             self.append(scroller)
 
-            self._check_conflicts()
             self._refresh_shortcuts_ui()
+
+        def _on_restore_legacy_clicked(self) -> None:
+            restore_legacy_shortcuts_backup(self.config_manager)
+            self.btn_restore_legacy.set_visible(
+                has_nonempty_shortcuts_backup(self.config_manager)
+            )
 
         def _open_editor_dialog(self, chord: str | None = None) -> None:
             active_name = get_active_layout(self.config_manager)
@@ -819,53 +651,3 @@ else:
 
         def reload_layout(self, _layout_key: str | None = None) -> None:
             self._refresh_shortcuts_ui()
-
-        def _check_conflicts(self) -> None:
-            proposed = self.entry_shortcut.get_text().strip()
-            if not proposed:
-                self.btn_apply.set_sensitive(False)
-                self.lbl_conflict.set_text("Enter a shortcut to test.")
-                return
-
-            ok, canonical_or_err = normalize_accelerator(proposed)
-            if not ok:
-                self.btn_apply.set_sensitive(False)
-                self.lbl_conflict.set_text(f"⚠️ {canonical_or_err}")
-                return
-
-            canonical = canonical_or_err
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-            self.btn_apply.set_sensitive(can_apply_shortcut(canonical, gnome_switch))
-
-            conflicts = detect_conflict(canonical, current_bindings)
-            if conflicts:
-                self.lbl_conflict.set_text(f"⚠️ {'; '.join(conflicts)}")
-            else:
-                self.lbl_conflict.set_text("✓ No conflicts detected.")
-
-        def _on_apply_clicked(self) -> None:
-            proposed = self.entry_shortcut.get_text().strip()
-            if not proposed:
-                return
-
-            ok, msg = apply_shortcut(self.config_manager, proposed, TARGET_SCHEMA, TARGET_KEY)
-            self._refresh_display()
-            if not ok:
-                self.lbl_conflict.set_text(f"Error applying shortcut: {msg}")
-
-        def _on_restore_clicked(self) -> None:
-            ok, msg = restore_shortcut_default(self.config_manager, TARGET_SCHEMA, TARGET_KEY)
-            if ok:
-                self._refresh_display()
-                self.lbl_conflict.set_text("✓ Restored original shortcut")
-            else:
-                self.lbl_conflict.set_text(msg)
-
-        def _refresh_display(self) -> None:
-            current_bindings = get_current_bindings()
-            gnome_switch = current_bindings.get((TARGET_SCHEMA, TARGET_KEY), [])
-            self.lbl_gnome.set_text(
-                f"GNOME Switch Input: {', '.join(gnome_switch) or '(none)'}"
-            )
-            self._check_conflicts()

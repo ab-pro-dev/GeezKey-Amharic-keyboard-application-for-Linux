@@ -1,4 +1,4 @@
-"""Editor dialog for customizable letter shortcuts (step L2c).
+"""Editor dialog for customizable letter shortcuts (steps L2c/L2d).
 
 Allows creating, editing, replacing, and removing letter shortcut chords
 (Ctrl+Shift+<key> / Ctrl+Shift+Alt+<key>).
@@ -23,17 +23,8 @@ except (ValueError, ImportError):
 from gi.repository import Gdk, Gtk
 
 from geezkey.app.letter_picker_dialog import LetterPickerDialog
-from geezkey.core.chords import (
-    check_language_switch_conflict,
-    find_conflict,
-    get_known_keys,
-    remove_chord,
-    set_chord,
-    validate_chord,
-    validate_value,
-)
+from geezkey.core.chords import ChordEditorViewModel
 from geezkey.core.config_manager import ConfigManager
-from geezkey.core.labialized import format_chord_display
 from geezkey.core.v2_editor import KEY_LABEL_MAP
 
 
@@ -65,15 +56,16 @@ class ChordEditorDialog(Gtk.Window):
         self.editing_chord = chord
         self.on_saved = on_saved
         self.on_toast = on_toast
+        self._initializing = True
 
         # Load layout
-        self.layout, _ = self.config_manager.load_layout(self.layout_name)
-        if not isinstance(self.layout, dict):
-            self.layout = {"schema_version": 2, "layers": {"base": {}, "shift": {}}}
+        layout, _ = self.config_manager.load_layout(self.layout_name)
+        if not isinstance(layout, dict):
+            layout = {"schema_version": 2, "layers": {"base": {}, "shift": {}}}
 
-        self.known_keys = get_known_keys(self.layout)
-        if not self.known_keys:
-            self.known_keys = ["KEY_A"]
+        self.vm = ChordEditorViewModel(layout=layout, chord=chord)
+        self.layout = self.vm.layout
+        self.known_keys = self.vm.known_keys
 
         # Escape key controller
         key_ctrl = Gtk.EventControllerKey()
@@ -82,6 +74,7 @@ class ChordEditorDialog(Gtk.Window):
 
         self._build_ui()
         self._init_values()
+        self._initializing = False
 
     def _on_key_pressed(
         self, _ctrl: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: int
@@ -124,8 +117,8 @@ class ChordEditorDialog(Gtk.Window):
         self.radio_ctrl_shift.set_active(True)
         self.radio_ctrl_shift_alt = Gtk.CheckButton(label="Ctrl+Shift+Alt")
         self.radio_ctrl_shift_alt.set_group(self.radio_ctrl_shift)
-        self.radio_ctrl_shift.connect("toggled", lambda _: self._update_preview())
-        self.radio_ctrl_shift_alt.connect("toggled", lambda _: self._update_preview())
+        self.radio_ctrl_shift.connect("toggled", self._on_modifier_toggled)
+        self.radio_ctrl_shift_alt.connect("toggled", self._on_modifier_toggled)
         mod_box.append(self.radio_ctrl_shift)
         mod_box.append(self.radio_ctrl_shift_alt)
         content.append(mod_box)
@@ -141,42 +134,28 @@ class ChordEditorDialog(Gtk.Window):
         ]
         self.dropdown_key = Gtk.DropDown.new_from_strings(display_keys)
         self.dropdown_key.set_hexpand(True)
-        self.dropdown_key.connect("notify::selected", lambda *_: self._update_preview())
+        self.dropdown_key.connect("notify::selected", self._on_key_selected)
         key_row.append(self.dropdown_key)
         content.append(key_row)
 
-        # Combination live preview card
-        preview_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        preview_box.add_css_class("card")
-        preview_box.set_margin_top(4)
-        preview_box.set_margin_bottom(4)
-        lbl_preview_title = Gtk.Label(label="Shortcut:", halign=Gtk.Align.START)
-        lbl_preview_title.set_margin_start(10)
-        lbl_preview_title.set_margin_top(6)
-        lbl_preview_title.set_margin_bottom(6)
-        lbl_preview_title.add_css_class("dim-label")
-
-        self.lbl_combo_preview = Gtk.Label(label="Ctrl+Shift+A", halign=Gtk.Align.START)
-        self.lbl_combo_preview.add_css_class("heading")
-        self.lbl_combo_preview.set_margin_top(6)
-        self.lbl_combo_preview.set_margin_bottom(6)
-        self.lbl_combo_preview.set_margin_end(10)
-
-        preview_box.append(lbl_preview_title)
-        preview_box.append(self.lbl_combo_preview)
-        content.append(preview_box)
+        # Combination display as key caps (non-editable look)
+        self.caps_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.caps_box.set_halign(Gtk.Align.START)
+        self.caps_box.set_margin_top(4)
+        self.caps_box.set_margin_bottom(4)
+        content.append(self.caps_box)
 
         # Section 2: Character
         sec_char_lbl = Gtk.Label(label="Output Character", halign=Gtk.Align.START)
         sec_char_lbl.add_css_class("heading")
-        sec_char_lbl.set_margin_top(8)
+        sec_char_lbl.set_margin_top(6)
         content.append(sec_char_lbl)
 
         char_entry_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.entry_char = Gtk.Entry()
         self.entry_char.set_placeholder_text("1 to 4 characters...")
         self.entry_char.set_hexpand(True)
-        self.entry_char.connect("changed", lambda _: self._on_char_changed())
+        self.entry_char.connect("changed", self._on_char_changed)
         char_entry_box.append(self.entry_char)
 
         self.btn_picker = Gtk.Button(label="Choose letter...")
@@ -184,23 +163,23 @@ class ChordEditorDialog(Gtk.Window):
         char_entry_box.append(self.btn_picker)
         content.append(char_entry_box)
 
-        # Character live preview box
-        char_prev_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        # Character live preview box: large (~2x), centered, ethiopic class
+        char_prev_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         char_prev_box.add_css_class("card")
         char_prev_box.set_margin_top(4)
         char_prev_box.set_margin_bottom(4)
-        lbl_cp_title = Gtk.Label(label="Preview:", halign=Gtk.Align.START)
-        lbl_cp_title.set_margin_start(10)
-        lbl_cp_title.set_margin_top(6)
-        lbl_cp_title.set_margin_bottom(6)
-        lbl_cp_title.add_css_class("dim-label")
 
-        self.lbl_char_preview = Gtk.Label(label="", halign=Gtk.Align.START)
+        lbl_cp_title = Gtk.Label(label="Preview", halign=Gtk.Align.CENTER)
+        lbl_cp_title.set_margin_top(8)
+        lbl_cp_title.add_css_class("dim-label")
+        lbl_cp_title.add_css_class("caption")
+
+        self.lbl_char_preview = Gtk.Label(label="", halign=Gtk.Align.CENTER)
+        self.lbl_char_preview.set_hexpand(True)
         self.lbl_char_preview.add_css_class("ethiopic")
-        self.lbl_char_preview.add_css_class("title-2")
-        self.lbl_char_preview.set_margin_top(6)
-        self.lbl_char_preview.set_margin_bottom(6)
-        self.lbl_char_preview.set_margin_end(10)
+        self.lbl_char_preview.add_css_class("chord-char-preview")
+        self.lbl_char_preview.set_margin_top(4)
+        self.lbl_char_preview.set_margin_bottom(10)
 
         char_prev_box.append(lbl_cp_title)
         char_prev_box.append(self.lbl_char_preview)
@@ -246,23 +225,23 @@ class ChordEditorDialog(Gtk.Window):
         self.prompt_box.set_visible(False)
         content.append(self.prompt_box)
 
-        # Action Buttons: Cancel, Remove (if editing), Save (indigo)
+        # Action Buttons: Remove on left (if editing), spacer, Cancel and Save on right
         btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         btn_row.set_margin_top(12)
 
-        self.btn_cancel = Gtk.Button(label="Cancel")
-        self.btn_cancel.connect("clicked", lambda _: self.close())
-        btn_row.append(self.btn_cancel)
-
-        if self.editing_chord:
+        if self.vm.is_edit:
             self.btn_remove = Gtk.Button(label="Remove")
-            self.btn_remove.add_css_class("destructive-action")
+            self.btn_remove.add_css_class("destructive-soft")
             self.btn_remove.connect("clicked", lambda _: self._on_remove_clicked())
             btn_row.append(self.btn_remove)
 
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         btn_row.append(spacer)
+
+        self.btn_cancel = Gtk.Button(label="Cancel")
+        self.btn_cancel.connect("clicked", lambda _: self.close())
+        btn_row.append(self.btn_cancel)
 
         self.btn_save = Gtk.Button(label="Save")
         self.btn_save.add_css_class("suggested-action")
@@ -275,52 +254,69 @@ class ChordEditorDialog(Gtk.Window):
         self.set_child(scroller)
 
     def _init_values(self) -> None:
-        if self.editing_chord:
-            # Prefill existing chord
-            is_alt = "alt" in self.editing_chord
-            if is_alt:
-                self.radio_ctrl_shift_alt.set_active(True)
-            else:
-                self.radio_ctrl_shift.set_active(True)
-
-            key_name = self.editing_chord.split("+")[-1]
-            if key_name in self.known_keys:
-                idx = self.known_keys.index(key_name)
-                self.dropdown_key.set_selected(idx)
-
-            from geezkey.core.labialized import effective_chords
-            chords = effective_chords(self.layout)
-            existing_char = chords.get(self.editing_chord, "")
-            self.entry_char.set_text(existing_char)
-
-        self._update_preview()
-
-    def _get_current_chord(self) -> str:
-        idx = self.dropdown_key.get_selected()
-        key_name = self.known_keys[idx] if 0 <= idx < len(self.known_keys) else "KEY_A"
-        is_alt = self.radio_ctrl_shift_alt.get_active()
-        prefix = "ctrl+shift+alt+" if is_alt else "ctrl+shift+"
-        return f"{prefix}{key_name}"
-
-    def _update_preview(self) -> None:
-        chord = self._get_current_chord()
-        self.lbl_combo_preview.set_text(format_chord_display(chord))
-        self._hide_error()
-        self._hide_prompt()
-        is_conflict, conflict_msg = check_language_switch_conflict(chord)
-        if is_conflict:
-            self._show_error(conflict_msg)
-            self.btn_save.set_sensitive(False)
+        if self.vm.use_alt:
+            self.radio_ctrl_shift_alt.set_active(True)
         else:
-            self.btn_save.set_sensitive(True)
+            self.radio_ctrl_shift.set_active(True)
 
-    def _on_char_changed(self) -> None:
+        if self.vm.key_name in self.known_keys:
+            self.dropdown_key.set_selected(self.known_keys.index(self.vm.key_name))
+
+        self.entry_char.set_text(self.vm.output_char)
+        self.lbl_char_preview.set_text(self.vm.output_char)
+        self._rebuild_key_caps()
+        self._sync_validation_ui()
+
+    def _rebuild_key_caps(self) -> None:
+        while child := self.caps_box.get_first_child():
+            self.caps_box.remove(child)
+
+        caps = self.vm.key_caps
+        for idx, cap_text in enumerate(caps):
+            if idx > 0:
+                plus = Gtk.Label(label="+")
+                plus.add_css_class("dim-label")
+                self.caps_box.append(plus)
+            cap_lbl = Gtk.Label(label=cap_text)
+            cap_lbl.add_css_class("key-cap")
+            self.caps_box.append(cap_lbl)
+
+    def _sync_validation_ui(self) -> None:
+        self.btn_save.set_sensitive(self.vm.can_save)
+        err = self.vm.visible_error
+        if err:
+            self._show_error(err)
+        else:
+            self._hide_error()
+
+    def _on_modifier_toggled(self, _btn: Gtk.CheckButton) -> None:
+        if self._initializing:
+            return
+        self.vm.set_use_alt(self.radio_ctrl_shift_alt.get_active())
+        self._rebuild_key_caps()
+        self._hide_prompt()
+        self._sync_validation_ui()
+
+    def _on_key_selected(self, *_args: Any) -> None:
+        if self._initializing:
+            return
+        idx = self.dropdown_key.get_selected()
+        if 0 <= idx < len(self.known_keys):
+            self.vm.set_key_name(self.known_keys[idx])
+        self._rebuild_key_caps()
+        self._hide_prompt()
+        self._sync_validation_ui()
+
+    def _on_char_changed(self, _entry: Gtk.Entry) -> None:
         val = self.entry_char.get_text()
         self.lbl_char_preview.set_text(val)
-        self._hide_error()
+        if self._initializing:
+            return
+        self.vm.set_output_char(val)
+        self._sync_validation_ui()
 
     def _show_error(self, message: str) -> None:
-        self.lbl_error.set_text(f"⚠️ {message}")
+        self.lbl_error.set_text(message)
         self.error_box.set_visible(True)
 
     def _hide_error(self) -> None:
@@ -342,51 +338,29 @@ class ChordEditorDialog(Gtk.Window):
 
     def _on_letter_selected(self, char: str) -> None:
         self.entry_char.set_text(char)
-        self._on_char_changed()
 
     def _on_save_clicked(self) -> None:
-        self._hide_error()
         self._hide_prompt()
-
-        chord = self._get_current_chord()
-        value = self.entry_char.get_text().strip()
-
-        ok, err = validate_value(value)
-        if not ok:
-            self._show_error(err)
+        status, msg = self.vm.attempt_save()
+        if status == "error":
+            self._sync_validation_ui()
             return
-
-        ok, err = validate_chord(chord, self.layout)
-        if not ok:
-            self._show_error(err)
+        if status == "confirm_replace":
+            self._show_prompt(msg)
             return
-
-        conflict = find_conflict(self.layout, chord)
-        if conflict is not None:
-            # If editing existing shortcut and chord has not changed, proceed directly
-            if self.editing_chord == chord:
-                self._execute_save(chord, value, replace=True)
-                return
-            # Combination is already used: ask inline to replace
-            self._show_prompt(f"Already assigned to '{conflict}'. Replace it?")
-            return
-
-        self._execute_save(chord, value, replace=False)
+        self._persist_and_close("Shortcut saved. Applies when you click into a text field.")
 
     def _confirm_replace(self) -> None:
-        chord = self._get_current_chord()
-        value = self.entry_char.get_text().strip()
-        self._execute_save(chord, value, replace=True)
-
-    def _execute_save(self, chord: str, value: str, replace: bool) -> None:
-        ok, msg = set_chord(self.layout, chord, value, replace=replace)
+        ok, msg = self.vm.confirm_replace()
         if not ok:
             self._show_error(msg)
             return
+        self._persist_and_close("Shortcut saved. Applies when you click into a text field.")
 
-        save_res = self.config_manager.save_layout(self.layout_name, self.layout)
+    def _persist_and_close(self, toast_msg: str) -> None:
+        save_res = self.config_manager.save_layout(self.layout_name, self.vm.layout)
         if not save_res.ok:
-            self._show_error(f"Failed to save layout: {'; '.join(save_res.errors)}")
+            self._show_error(f"Could not save layout: {'; '.join(save_res.errors)}")
             return
 
         self.close()
@@ -395,26 +369,11 @@ class ChordEditorDialog(Gtk.Window):
             self.on_saved()
 
         if self.on_toast:
-            self.on_toast("Shortcut saved. Applies when you click into a text field.")
+            self.on_toast(toast_msg)
 
     def _on_remove_clicked(self) -> None:
-        if not self.editing_chord:
-            return
-
-        ok, msg = remove_chord(self.layout, self.editing_chord)
+        ok, msg = self.vm.remove()
         if not ok:
             self._show_error(msg)
             return
-
-        save_res = self.config_manager.save_layout(self.layout_name, self.layout)
-        if not save_res.ok:
-            self._show_error(f"Failed to save layout: {'; '.join(save_res.errors)}")
-            return
-
-        self.close()
-
-        if self.on_saved:
-            self.on_saved()
-
-        if self.on_toast:
-            self.on_toast("Shortcut removed. Applies when you click into a text field.")
+        self._persist_and_close("Shortcut removed. Applies when you click into a text field.")
