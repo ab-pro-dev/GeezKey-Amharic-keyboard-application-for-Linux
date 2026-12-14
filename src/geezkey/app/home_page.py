@@ -21,6 +21,7 @@ from gi.repository import Gio, Gtk, Pango
 
 from geezkey.core.compose_settings import read_timeout_ms
 from geezkey.core.config_manager import ConfigManager
+from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
 from geezkey.core.layout_manager import (
     create_layout,
     delete_layout,
@@ -206,58 +207,29 @@ def get_quick_guide_data(layout_data: dict[str, Any] | None) -> list[tuple[str, 
     if not isinstance(h_family, list) or len(h_family) < 7:
         return None
 
-    vowels = layout_data.get("vowels", {})
-    double_press = layout_data.get("double_press", {})
-
-    form_to_vowel: dict[int, str] = {}
-    if isinstance(vowels, dict):
-        for k, v in vowels.items():
-            if isinstance(k, str) and isinstance(v, int):
-                char = k[4:].lower() if k.startswith("KEY_") else k.lower()
-                form_to_vowel[v] = char
-
-    form_to_double: dict[int, str] = {}
-    if isinstance(double_press, dict):
-        for k, v in double_press.items():
-            if isinstance(k, str) and isinstance(v, int):
-                char = k[4:].lower() if k.startswith("KEY_") else k.lower()
-                form_to_double[v] = char
+    seqs = get_vowel_sequences(layout_data)
 
     c_key = "h"
-    v1 = form_to_vowel.get(1, "a")
-    combo_1 = f"{c_key}+{v1}"
+    items: list[tuple[str, str]] = []
+    for form_num in (1, 2, 3, 4, 5, 6, 7):
+        char = str(h_family[form_num - 1])
+        if form_num == 6:
+            items.append((c_key, char))
+        elif form_num in seqs:
+            parts = [c_key] + [key_to_typing_char(k) for k in seqs[form_num]]
+            items.append(("+".join(parts), char))
 
-    v2 = form_to_vowel.get(2, "u")
-    combo_2 = f"{c_key}+{v2}"
+    return items
 
-    v3 = form_to_vowel.get(3, "i")
-    combo_3 = f"{c_key}+{v3}"
 
-    if 4 in form_to_double:
-        d4 = form_to_double[4]
-        combo_4 = f"{c_key}+{d4}+{d4}"
-    elif 4 in form_to_vowel:
-        combo_4 = f"{c_key}+{form_to_vowel[4]}"
-    else:
-        combo_4 = f"{c_key}+a+a"
-
-    v5 = form_to_vowel.get(5, "e")
-    combo_5 = f"{c_key}+{v5}"
-
-    combo_6 = f"{c_key}"
-
-    v7 = form_to_vowel.get(7, "o")
-    combo_7 = f"{c_key}+{v7}"
-
-    return [
-        (combo_1, str(h_family[0])),
-        (combo_2, str(h_family[1])),
-        (combo_3, str(h_family[2])),
-        (combo_4, str(h_family[3])),
-        (combo_5, str(h_family[4])),
-        (combo_6, str(h_family[5])),
-        (combo_7, str(h_family[6])),
-    ]
+def get_try_it_hint(layout_data: dict[str, Any] | None) -> str:
+    """Return the Try it hint text derived from the layout's vowel table."""
+    items = get_quick_guide_data(layout_data)
+    if items:
+        combo, char = items[0]
+        combo_fmt = combo.replace("+", " + ")
+        return f"Switch to GeezKey input and type here (e.g. {combo_fmt} = {char})."
+    return "Switch to GeezKey input and type here."
 
 
 def format_quick_guide_text(items: list[tuple[str, str]] | None) -> str:
@@ -618,6 +590,10 @@ if HAS_ADW:
             """Update quick guide card content or hide if KEY_H has no family."""
             active_key = get_active_layout_key(self.config_manager)
             layout_data, _ = self.config_manager.load_layout(active_key)
+            if hasattr(self, "try_it_group"):
+                self.try_it_group.set_description(get_try_it_hint(layout_data))
+            if hasattr(self, "try_it_hint_label"):
+                self.try_it_hint_label.set_text(get_try_it_hint(layout_data))
             items = get_quick_guide_data(layout_data)
             if items is None:
                 if hasattr(self, "quick_guide_group"):
@@ -1233,9 +1209,12 @@ else:
             header_box.append(btn_clear)
             self.try_it_card.append(header_box)
 
-            lbl_hint = Gtk.Label(label="Switch to GeezKey input and type here.", halign=Gtk.Align.START)
-            lbl_hint.add_css_class("try-it-hint")
-            self.try_it_card.append(lbl_hint)
+            self.try_it_hint_label = Gtk.Label(
+                label="Switch to GeezKey input and type here.", halign=Gtk.Align.START
+            )
+            self.try_it_hint_label.add_css_class("try-it-hint")
+            self.try_it_hint_label.set_wrap(True)
+            self.try_it_card.append(self.try_it_hint_label)
 
             scrolled_try_it = Gtk.ScrolledWindow()
             scrolled_try_it.set_min_content_height(96)
@@ -1364,6 +1343,10 @@ else:
             """Update quick guide card content or hide if KEY_H has no family."""
             active_key = get_active_layout_key(self.config_manager)
             layout_data, _ = self.config_manager.load_layout(active_key)
+            if hasattr(self, "try_it_group"):
+                self.try_it_group.set_description(get_try_it_hint(layout_data))
+            if hasattr(self, "try_it_hint_label"):
+                self.try_it_hint_label.set_text(get_try_it_hint(layout_data))
             items = get_quick_guide_data(layout_data)
             if items is None:
                 if hasattr(self, "quick_guide_card"):

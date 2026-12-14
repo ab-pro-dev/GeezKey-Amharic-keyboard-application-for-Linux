@@ -20,6 +20,7 @@ from gi.repository import Gtk
 
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.validation import ALLOWED_KEYS
+from geezkey.core.vowels import get_all_vowel_keys
 
 # Physical US QWERTY layout rows: (evdev_name or None, label)
 KEYBOARD_LAYOUT_DEFINITION: list[list[tuple[str | None, str]]] = [
@@ -198,8 +199,8 @@ class LayoutPage(Gtk.Box):
 
     def set_available_width(self, width: int) -> None:
         """Scale keyboard keys according to available window width."""
-        clamp_w = min(width - 24, 960 - 24) if width > 24 else 336
-        unit = max(28, min(56, int((clamp_w - 56) / 15.0)))
+        avail = min(width - 96, 864) if width > 96 else max(240, width - 32)
+        unit = max(28, min(50, int((avail - 56) / 15.2)))
         if unit != self._current_unit_width:
             self._current_unit_width = unit
             key_height = max(32, min(52, int(unit * 0.95)))
@@ -310,7 +311,7 @@ class LayoutPage(Gtk.Box):
         btn.set_sensitive(False)
         btn.set_can_focus(False)
 
-        vowels = self.layout_data.get("vowels", {}) if isinstance(self.layout_data, dict) else {}
+        vowels = get_all_vowel_keys(self.layout_data) if isinstance(self.layout_data, dict) else set()
         if evdev_name and evdev_name in ALLOWED_KEYS:
             if evdev_name in vowels:
                 btn.add_css_class("key-fixed")

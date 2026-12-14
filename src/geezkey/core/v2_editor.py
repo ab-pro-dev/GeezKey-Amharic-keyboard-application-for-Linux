@@ -14,8 +14,27 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
+from geezkey.core.consonant_sequences import (
+    add_consonant_sequence as _add_consonant_sequence,
+    get_break_key as _get_break_key,
+    get_consonant_sequences as _get_consonant_sequences,
+    get_family_keys_for_layer as _get_family_keys_for_layer,
+    remove_consonant_sequence as _remove_consonant_sequence,
+    reset_consonant_sequences as _reset_consonant_sequences,
+    set_break_key as _set_break_key,
+    update_consonant_sequence as _update_consonant_sequence,
+)
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS
+from geezkey.core.vowels import (
+    get_all_vowel_keys as _get_all_vowel_keys,
+    get_form_for_vowel_key as _get_form_for_vowel_key,
+    get_vowel_example_consonant as _get_vowel_example_consonant,
+    get_vowel_sequences as _get_vowel_sequences,
+    migrate_vowel_tables_on_save as _migrate_vowel_tables_on_save,
+    reset_vowel_keys as _reset_vowel_keys,
+    set_vowel_sequence as _set_vowel_sequence,
+)
 
 KEY_LABEL_MAP: dict[str, str] = {
     "KEY_GRAVE": "`",
@@ -226,21 +245,14 @@ class V2LayoutEditSession:
         return self._current != self._initial
 
     def is_editable_key(self, key: str) -> bool:
-        """Return True if the key can be assigned or edited in this version.
+        """Return True if the key can be assigned or edited as a consonant/direct key.
 
-        Vowel keys from the layout's vowels table and keys used in double_press
-        are fixed for vowel typing and are not editable.
+        Any key used in any vowel sequence is reserved for vowel typing.
         """
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
             return False
 
-        vowel_keys = set(self._current.get("vowels", {}).keys())
-        double_press_keys = set(self._current.get("double_press", {}).keys())
-
-        if key in vowel_keys or key in double_press_keys:
-            return False
-
-        return True
+        return key not in _get_all_vowel_keys(self._current)
 
     def get_entry(self, layer: str, key: str) -> list[str] | str | None:
         """Return the current assignment for a key on a layer.
@@ -268,7 +280,9 @@ class V2LayoutEditSession:
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
             return False, f"Key '{key}' is not an allowed key"
         if not self.is_editable_key(key):
-            return False, f"Key '{key}' is a vowel key and cannot be edited in this version"
+            return False, "This key is a vowel key. Change it in Vowel keys first."
+        if key == _get_break_key(self._current):
+            return False, "This key is the break key. Change it in Consonant sequences first."
 
         if not isinstance(forms, (list, tuple)) or len(forms) < 7:
             return False, "Family must contain at least 7 forms"
@@ -291,7 +305,9 @@ class V2LayoutEditSession:
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
             return False, f"Key '{key}' is not an allowed key"
         if not self.is_editable_key(key):
-            return False, f"Key '{key}' is a vowel key and cannot be edited in this version"
+            return False, "This key is a vowel key. Change it in Vowel keys first."
+        if key == _get_break_key(self._current):
+            return False, "This key is the break key. Change it in Consonant sequences first."
 
         if not isinstance(char, str) or len(char) != 1 or char.isspace():
             return False, "Form character must be a single non-whitespace character"
@@ -320,7 +336,9 @@ class V2LayoutEditSession:
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
             return False, f"Key '{key}' is not an allowed key"
         if not self.is_editable_key(key):
-            return False, f"Key '{key}' is a vowel key and cannot be edited in this version"
+            return False, "This key is a vowel key. Change it in Vowel keys first."
+        if key == _get_break_key(self._current):
+            return False, "This key is the break key. Change it in Consonant sequences first."
 
         if not isinstance(char, str) or len(char) != 1 or char.isspace():
             return False, "Direct character must be a single non-whitespace character"
@@ -336,7 +354,9 @@ class V2LayoutEditSession:
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
             return False, f"Key '{key}' is not an allowed key"
         if not self.is_editable_key(key):
-            return False, f"Key '{key}' is a vowel key and cannot be edited in this version"
+            return False, "This key is a vowel key. Change it in Vowel keys first."
+        if key == _get_break_key(self._current):
+            return False, "This key is the break key. Change it in Consonant sequences first."
 
         layer_dict = self._current.setdefault("layers", {}).setdefault(layer, {})
         layer_dict.pop(key, None)
@@ -349,7 +369,9 @@ class V2LayoutEditSession:
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
             return False, f"Key '{key}' is not an allowed key"
         if not self.is_editable_key(key):
-            return False, f"Key '{key}' is a vowel key and cannot be edited in this version"
+            return False, "This key is a vowel key. Change it in Vowel keys first."
+        if key == _get_break_key(self._current):
+            return False, "This key is the break key. Change it in Consonant sequences first."
 
         default_val = self._default.get("layers", {}).get(layer, {}).get(key)
         layer_dict = self._current.setdefault("layers", {}).setdefault(layer, {})
@@ -380,7 +402,84 @@ class V2LayoutEditSession:
         # Remove custom chords on reset all
         self._current.pop("chords", None)
 
+        # Reset vowel keys and double_press / vowel_sequences
+        if "vowels" in self._default:
+            self._current["vowels"] = copy.deepcopy(self._default["vowels"])
+        else:
+            self._current.pop("vowels", None)
+        if "double_press" in self._default:
+            self._current["double_press"] = copy.deepcopy(self._default["double_press"])
+        else:
+            self._current.pop("double_press", None)
+        if "vowel_sequences" in self._default:
+            self._current["vowel_sequences"] = copy.deepcopy(self._default["vowel_sequences"])
+        else:
+            self._current.pop("vowel_sequences", None)
+        if "standalone_vowels" in self._default:
+            self._current["standalone_vowels"] = copy.deepcopy(self._default["standalone_vowels"])
+        _reset_consonant_sequences(self._current, self._default)
+
         return True, "Reset all key assignments to default"
+
+    def get_consonant_sequences(self) -> list[dict[str, Any]]:
+        """Return current consonant sequences."""
+        return _get_consonant_sequences(self._current)
+
+    def add_consonant_sequence(
+        self, keys: list[str], target_key: str, target_layer: str
+    ) -> tuple[bool, str]:
+        """Add a consonant sequence in memory."""
+        return _add_consonant_sequence(self._current, keys, target_key, target_layer)
+
+    def update_consonant_sequence(
+        self, index: int, keys: list[str], target_key: str, target_layer: str
+    ) -> tuple[bool, str]:
+        """Update an existing consonant sequence in memory."""
+        return _update_consonant_sequence(
+            self._current, index, keys, target_key, target_layer
+        )
+
+    def remove_consonant_sequence(self, index: int) -> tuple[bool, str]:
+        """Remove a consonant sequence in memory."""
+        return _remove_consonant_sequence(self._current, index)
+
+    def reset_consonant_sequences(self) -> tuple[bool, str]:
+        """Reset consonant sequences and break key back to bundled default values."""
+        return _reset_consonant_sequences(self._current, self._default)
+
+    def get_break_key(self) -> str | None:
+        """Return current break key evdev name or None."""
+        return _get_break_key(self._current)
+
+    def set_break_key(self, key: str | None) -> tuple[bool, str]:
+        """Set or clear the break key in memory."""
+        return _set_break_key(self._current, key)
+
+    def get_family_keys_for_layer(self, layer: str) -> list[tuple[str, str]]:
+        """Return [(evdev_key, first_form_char), ...] for keys with a family on layer."""
+        return _get_family_keys_for_layer(self._current, layer)
+
+    def get_vowel_sequences(self) -> dict[int, list[str]]:
+        """Return current vowel sequences for forms 1, 2, 3, 4, 5, 7."""
+        return _get_vowel_sequences(self._current)
+
+    def get_form_for_vowel_key(self, key: str) -> int | None:
+        """Return the first vowel form number for a key, or None."""
+        return _get_form_for_vowel_key(self._current, key)
+
+    def set_vowel_sequence(
+        self, form: int, seq: list[str] | None, allow_swap: bool = False
+    ) -> tuple[bool, str, int | None]:
+        """Assign, unassign, or swap a vowel sequence in memory."""
+        return _set_vowel_sequence(self._current, form, seq, allow_swap=allow_swap)
+
+    def reset_vowel_keys(self) -> tuple[bool, str]:
+        """Reset vowel sequences back to bundled default values."""
+        return _reset_vowel_keys(self._current, self._default)
+
+    def get_vowel_example_consonant(self) -> tuple[str, list[str]] | None:
+        """Return (typing_char, 7_forms) for live vowel examples."""
+        return _get_vowel_example_consonant(self._current)
 
     def discard_changes(self) -> None:
         """Discard in-memory changes and revert to initial loaded state."""
@@ -418,6 +517,9 @@ class V2LayoutEditSession:
                 for k, v in list(layer.items()):
                     if isinstance(v, list) and len(v) >= 7:
                         layer[k] = list(v[:7])
+
+        # Migrate legacy vowels/double_press to vowel_sequences on save
+        _migrate_vowel_tables_on_save(result)
 
         # Validate with validate_layout_v2
         val_res = validate_layout_v2(result)

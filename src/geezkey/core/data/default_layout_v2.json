@@ -2,15 +2,26 @@
   "schema_version": 2,
   "name": "Default (Amharic Vowel-Combination)",
   "description": "Default Amharic layout with vowel-combination typing for GeezKey",
-  "vowels": {
-    "KEY_A": 1,
-    "KEY_U": 2,
-    "KEY_I": 3,
-    "KEY_E": 5,
-    "KEY_O": 7
-  },
-  "double_press": {
-    "KEY_A": 4
+  "vowel_sequences": {
+    "1": [
+      "KEY_E"
+    ],
+    "2": [
+      "KEY_U"
+    ],
+    "3": [
+      "KEY_I"
+    ],
+    "4": [
+      "KEY_A"
+    ],
+    "5": [
+      "KEY_E",
+      "KEY_E"
+    ],
+    "7": [
+      "KEY_O"
+    ]
   },
   "standalone_vowels": [
     "አ",
@@ -21,6 +32,29 @@
     "እ",
     "ኦ"
   ],
+  "consonant_sequences": [
+    {
+      "keys": [
+        "KEY_C",
+        "KEY_H"
+      ],
+      "target": {
+        "key": "KEY_C",
+        "layer": "base"
+      }
+    },
+    {
+      "keys": [
+        "KEY_T",
+        "KEY_S"
+      ],
+      "target": {
+        "key": "KEY_Y",
+        "layer": "shift"
+      }
+    }
+  ],
+  "break_key": "KEY_APOSTROPHE",
   "layers": {
     "base": {
       "KEY_B": [
@@ -186,13 +220,13 @@
         "ዎ"
       ],
       "KEY_X": [
-        "ሸ",
-        "ሹ",
-        "ሺ",
-        "ሻ",
-        "ሼ",
-        "ሽ",
-        "ሾ"
+        "ሠ",
+        "ሡ",
+        "ሢ",
+        "ሣ",
+        "ሤ",
+        "ሥ",
+        "ሦ"
       ],
       "KEY_Y": [
         "የ",
@@ -291,13 +325,13 @@
         "ኆ"
       ],
       "KEY_S": [
-        "ሠ",
-        "ሡ",
-        "ሢ",
-        "ሣ",
-        "ሤ",
-        "ሥ",
-        "ሦ"
+        "ሸ",
+        "ሹ",
+        "ሺ",
+        "ሻ",
+        "ሼ",
+        "ሽ",
+        "ሾ"
       ],
       "KEY_K": [
         "ኸ",

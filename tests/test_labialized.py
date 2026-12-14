@@ -87,7 +87,6 @@ def test_default_chords_default_layout():
         "ctrl+shift+KEY_M": "ሟ",
         "ctrl+shift+KEY_R": "ሯ",
         "ctrl+shift+KEY_S": "ሷ",
-        "ctrl+shift+KEY_X": "ሿ",
         "ctrl+shift+KEY_Q": "ቋ",
         "ctrl+shift+KEY_B": "ቧ",
         "ctrl+shift+KEY_V": "ቯ",
@@ -104,6 +103,7 @@ def test_default_chords_default_layout():
     }
 
     expected_ctrl_shift_alt = {
+        "ctrl+shift+alt+KEY_S": "ሿ",
         "ctrl+shift+alt+KEY_T": "ጧ",
         "ctrl+shift+alt+KEY_C": "ጯ",
         "ctrl+shift+alt+KEY_N": "ኟ",

@@ -382,16 +382,16 @@ def test_ibus_engine_preedit_and_timeout_commit_flow(tmp_path):
     assert preedits[-1] == "ህ"
     assert len(committed) == 0
 
-    # Keycode 30 is KEY_A -> preedit should update to 1st form 'ሀ'
+    # Keycode 30 is KEY_A -> preedit should update to 4th form 'ሃ'
     res = engine.do_process_key_event(0, 30, 0)
     assert res is True
-    assert preedits[-1] == "ሀ"
+    assert preedits[-1] == "ሃ"
     assert len(committed) == 0
 
     # Simulate timeout callback firing
     engine._on_timeout_cb()
     assert len(committed) == 1
-    assert committed[0] == "ሀ"
+    assert committed[0] == "ሃ"
     assert len(hides) > 0
 
 

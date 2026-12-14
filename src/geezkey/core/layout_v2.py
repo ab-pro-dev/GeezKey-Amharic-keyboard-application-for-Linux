@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 import unicodedata
 
+from geezkey.core.consonant_sequences import validate_consonant_sequences_and_break_key
 from geezkey.core.labialized import validate_chord_key, validate_chord_value
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS, ValidationResult
 
@@ -22,7 +23,10 @@ ALLOWED_TOP_LEVEL_KEYS_V2: frozenset[str] = frozenset({
     "description",
     "vowels",
     "double_press",
+    "vowel_sequences",
     "standalone_vowels",
+    "consonant_sequences",
+    "break_key",
     "labialized",
     "chords",
     "layers",
@@ -122,9 +126,14 @@ def validate_layout_v2(data: object) -> ValidationResult:
             elif len(desc_val) > 256:
                 errors.append(f"description: max length is 256 characters, got {len(desc_val)}")
 
-        # 5. vowels
+        # 5. vowels (required only if vowel_sequences is absent)
+        seen_vowel_forms: dict[int, str] = {}
+        vowel_keys_set: set[str] = set()
+        has_vowel_sequences = "vowel_sequences" in data
+
         if "vowels" not in data:
-            errors.append("vowels: missing required field")
+            if not has_vowel_sequences:
+                errors.append("vowels: missing required field")
         elif not isinstance(data["vowels"], dict):
             errors.append(f"vowels: must be an object, got {type(data['vowels']).__name__}")
         elif not data["vowels"]:
@@ -134,8 +143,25 @@ def validate_layout_v2(data: object) -> ValidationResult:
                 v_path = f"vowels.{v_key}"
                 if v_key not in ALLOWED_KEYS:
                     errors.append(f"{v_path}: invalid key name '{v_key}'")
-                if type(v_order) is not int or not (1 <= v_order <= 7):
-                    errors.append(f"{v_path}: order must be integer in range 1-7, got {v_order!r}")
+                else:
+                    vowel_keys_set.add(v_key)
+                if type(v_order) is not int or v_order not in (1, 2, 3, 4, 5, 7):
+                    if v_order == 6:
+                        errors.append(
+                            f"{v_path}: form 6 is always consonant alone and cannot be assigned to a vowel key"
+                        )
+                    else:
+                        errors.append(
+                            f"{v_path}: order must be integer in range 1-7 (excluding 6), got {v_order!r}"
+                        )
+                else:
+                    if v_order in seen_vowel_forms:
+                        errors.append(
+                            f"vowels: form {v_order} is assigned to multiple keys "
+                            f"('{seen_vowel_forms[v_order]}' and '{v_key}'); each form can have at most one key"
+                        )
+                    else:
+                        seen_vowel_forms[v_order] = v_key
 
         # 6. double_press
         if "double_press" in data:
@@ -143,12 +169,70 @@ def validate_layout_v2(data: object) -> ValidationResult:
             if not isinstance(dp, dict):
                 errors.append(f"double_press: must be an object, got {type(dp).__name__}")
             else:
+                if len(dp) > 1:
+                    errors.append("double_press: at most one double-press key for form 4 is allowed")
                 for dp_key, dp_order in dp.items():
                     dp_path = f"double_press.{dp_key}"
                     if dp_key not in ALLOWED_KEYS:
                         errors.append(f"{dp_path}: invalid key name '{dp_key}'")
-                    if type(dp_order) is not int or not (1 <= dp_order <= 7):
-                        errors.append(f"{dp_path}: order must be integer in range 1-7, got {dp_order!r}")
+                    else:
+                        vowel_keys_set.add(dp_key)
+                    if type(dp_order) is not int or dp_order != 4:
+                        errors.append(
+                            f"{dp_path}: only form 4 is supported in double_press, got {dp_order!r}"
+                        )
+                    else:
+                        if 4 in seen_vowel_forms:
+                            errors.append(
+                                f"double_press: form 4 already has its own key ('{seen_vowel_forms[4]}') in vowels"
+                            )
+                        if isinstance(data.get("vowels"), dict) and data["vowels"].get(dp_key) != 1:
+                            errors.append(
+                                f"{dp_path}: double press for form 4 is only allowed on the form-1 key"
+                            )
+
+        # 6.5. vowel_sequences (additive key sequence table)
+        if has_vowel_sequences:
+            vs = data["vowel_sequences"]
+            if not isinstance(vs, dict):
+                errors.append(f"vowel_sequences: must be an object, got {type(vs).__name__}")
+            elif not vs:
+                errors.append("vowel_sequences: cannot be empty")
+            else:
+                seen_seqs: dict[tuple[str, ...], str] = {}
+                for form_key, seq in vs.items():
+                    vs_path = f"vowel_sequences.{form_key}"
+                    if form_key == "6":
+                        errors.append(
+                            f"{vs_path}: form 6 is always consonant alone and cannot be assigned"
+                        )
+                        continue
+                    if form_key not in ("1", "2", "3", "4", "5", "7"):
+                        errors.append(
+                            f"{vs_path}: form key must be one of 1, 2, 3, 4, 5, 7, got {form_key!r}"
+                        )
+                        continue
+                    if not isinstance(seq, list) or not (1 <= len(seq) <= 3):
+                        errors.append(
+                            f"{vs_path}: sequence must be a list of 1 to 3 keys"
+                        )
+                        continue
+                    valid_seq = True
+                    for idx, k in enumerate(seq):
+                        if not isinstance(k, str) or k not in ALLOWED_KEYS or k == "KEY_SPACE":
+                            errors.append(f"{vs_path}[{idx}]: invalid key name '{k}'")
+                            valid_seq = False
+                        else:
+                            vowel_keys_set.add(k)
+                    if valid_seq:
+                        seq_tup = tuple(seq)
+                        if seq_tup in seen_seqs:
+                            errors.append(
+                                f"vowel_sequences: sequence {list(seq_tup)} is used by multiple forms "
+                                f"('{seen_seqs[seq_tup]}' and '{form_key}')"
+                            )
+                        else:
+                            seen_seqs[seq_tup] = form_key
 
         # 7. standalone_vowels
         if "standalone_vowels" not in data:
@@ -211,6 +295,11 @@ def validate_layout_v2(data: object) -> ValidationResult:
                         if not isinstance(key, str) or key not in ALLOWED_KEYS:
                             errors.append(f"{key_path}: invalid key name '{key}'")
 
+                        if layer_name == "base" and key in vowel_keys_set and isinstance(val, list):
+                            errors.append(
+                                f"{key_path}: vowel key '{key}' cannot have a consonant family on the Normal layer"
+                            )
+
                         if isinstance(val, str):
                             # Direct entry
                             if _validate_character(val, key_path, errors):
@@ -248,6 +337,12 @@ def validate_layout_v2(data: object) -> ValidationResult:
 
     except Exception as exc:
         errors.append(f"internal error during validation: {exc}")
+
+    if isinstance(data, dict):
+        try:
+            validate_consonant_sequences_and_break_key(data, errors)
+        except Exception as exc:
+            errors.append(f"internal error validating consonant sequences: {exc}")
 
     return ValidationResult(errors=errors, warnings=warnings)
 

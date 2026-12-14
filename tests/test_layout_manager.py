@@ -46,7 +46,7 @@ SAMPLE_VALID_V2_LAYOUT = {
         "KEY_U": 1,
         "KEY_I": 2,
         "KEY_E": 4,
-        "KEY_O": 6,
+        "KEY_O": 7,
     },
     "double_press": {},
     "standalone_vowels": ["አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"],
@@ -493,7 +493,7 @@ def test_v2_create_layout(tmp_path: Path):
     assert val_res.ok is True
     assert copied_data.get("schema_version") == 2
     assert copied_data.get("name") == "vowel_custom"
-    assert "vowels" in copied_data
+    assert "vowel_sequences" in copied_data
 
 
 def test_v2_export_layout(tmp_path: Path):

@@ -15,7 +15,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import GObject, Gtk
+from gi.repository import Gdk, GObject, Gtk
 
 from geezkey.app.about_page import AboutPage, get_app_logo_image, get_app_version
 from geezkey.app.assignments_page import AssignmentsPage
@@ -258,6 +258,44 @@ if HAS_ADW:
 
             self.connect("realize", _on_realize)
             self._on_window_resized()
+
+            self._allow_close = False
+            self.connect("close-request", self._on_close_request)
+
+            key_ctrl = Gtk.EventControllerKey()
+            key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+            key_ctrl.connect("key-pressed", self._on_window_key_pressed)
+            self.add_controller(key_ctrl)
+
+        def _on_window_key_pressed(
+            self, _ctrl: Gtk.EventControllerKey, keyval: int, _keycode: int, state: int
+        ) -> bool:
+            ctrl_held = bool(state & Gdk.ModifierType.CONTROL_MASK)
+            if ctrl_held and keyval in (Gdk.KEY_s, Gdk.KEY_S):
+                if (
+                    hasattr(self, "stack")
+                    and self.stack.get_visible_child() == self.assignments_page
+                    and hasattr(self.assignments_page, "handle_save_shortcut")
+                ):
+                    return self.assignments_page.handle_save_shortcut()
+            return False
+
+        def _on_close_request(self, *_args: Any) -> bool:
+            if getattr(self, "_allow_close", False):
+                return False
+            if (
+                hasattr(self, "assignments_page")
+                and self.assignments_page.has_unsaved_changes()
+            ):
+                def _do_close() -> None:
+                    self._allow_close = True
+                    self.close()
+
+                self.assignments_page.prompt_unsaved_changes(
+                    parent_window=self, on_discard=_do_close
+                )
+                return True
+            return False
 
         def set_default_size(self, width: int, height: int) -> None:
             """Override set_default_size to dynamically update layout modes for new dimensions."""

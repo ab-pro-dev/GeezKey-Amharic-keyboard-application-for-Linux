@@ -75,6 +75,7 @@ PAGES = ["home", "layout", "assignments", "shortcuts", "preferences", "about"]
 SIZES = [
     (360, 640),
     (700, 700),
+    (1190, 750),
     (1400, 900),
 ]
 
@@ -582,7 +583,7 @@ def run_layout_check() -> int:
 
     # Print clean table
     print("\n" + "=" * 80)
-    print("GEEZKEY RESPONSIVE LAYOUT VERIFICATION (18 CASES)")
+    print(f"GEEZKEY RESPONSIVE LAYOUT VERIFICATION ({len(PAGES) * len(SIZES)} CASES)")
     print("=" * 80)
     print(f"{'Page':<16} {'Size':<12} {'Status':<8} {'Worst Overflow':<16} {'Details'}")
     print("-" * 80)
@@ -594,7 +595,8 @@ def run_layout_check() -> int:
 
     pass_count = sum(1 for r in std_results if r["status"] == "PASS")
     fail_count = len(std_results) - pass_count
-    print(f"Summary: {pass_count}/18 PASS, {fail_count}/18 FAIL\n")
+    total_cases = len(PAGES) * len(SIZES)
+    print(f"Summary: {pass_count}/{total_cases} PASS, {fail_count}/{total_cases} FAIL\n")
 
     # Bottom bar assertion summary
     print("=" * 80)
@@ -659,7 +661,7 @@ def run_layout_check() -> int:
 
     all_passed = (
         pass_count == len(std_results)
-        and len(std_results) == 18
+        and len(std_results) == len(PAGES) * len(SIZES)
         and all(bottom_bar_checks.values())
         and d3b_all_passed
         and dialogs_all_passed

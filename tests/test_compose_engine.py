@@ -35,7 +35,19 @@ BUNDLED_V2_PATH = (
 @pytest.fixture
 def v2_layout() -> dict:
     with open(BUNDLED_V2_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    # Use the explicit legacy vowel table so existing engine tests continue
+    # covering the old table alongside the new default in test_vowels.py.
+    data.pop("vowel_sequences", None)
+    data["vowels"] = {
+        "KEY_A": 1,
+        "KEY_U": 2,
+        "KEY_I": 3,
+        "KEY_E": 5,
+        "KEY_O": 7,
+    }
+    data["double_press"] = {"KEY_A": 4}
+    return data
 
 
 @pytest.fixture

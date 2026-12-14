@@ -29,7 +29,7 @@ SAMPLE_V2_LAYOUT = {
         "KEY_U": 1,
         "KEY_I": 2,
         "KEY_E": 4,
-        "KEY_O": 6,
+        "KEY_O": 7,
     },
     "double_press": {},
     "standalone_vowels": ["አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"],

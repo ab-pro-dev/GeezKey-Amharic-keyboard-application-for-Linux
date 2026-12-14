@@ -108,6 +108,33 @@ button.chord-card-button:focus {
     font-weight: 600;
 }
 
+.key-cap {
+    background-color: alpha(currentColor, 0.08);
+    border: 1px solid alpha(currentColor, 0.22);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.chord-char-preview {
+    font-size: 2rem;
+    min-height: 44px;
+}
+
+button.destructive-soft {
+    color: #EF4444;
+    background-color: alpha(#EF4444, 0.12);
+    border: 1px solid alpha(#EF4444, 0.28);
+    background-image: none;
+    box-shadow: none;
+}
+
+button.destructive-soft:hover {
+    background-color: alpha(#EF4444, 0.20);
+}
+
 /* Individual list rows in boxed list keep clean transparent background and inherit card color */
 list.boxed-list > row {
     border-radius: 0;
@@ -298,17 +325,17 @@ button.key-modifier:disabled,
 .key-modifier {
     border: none;
     box-shadow: none;
-    opacity: 0.50;
+    opacity: 1.0;
 }
 
 window.light button.keyboard-key.key-modifier,
 window.light button.keyboard-key.key-modifier:disabled,
 window.light .keyboard-key.key-modifier,
 window.light .key-modifier {
-    background-color: #64748B;
+    background-color: #CBD5E1;
     border: none;
-    color: #334155;
-    opacity: 0.50;
+    color: #1E293B;
+    opacity: 1.0;
 }
 
 window.dark button.keyboard-key.key-modifier,
@@ -317,20 +344,23 @@ window.dark .keyboard-key.key-modifier,
 window.dark .key-modifier {
     background-color: #2E2E34;
     border: none;
-    color: #9CA3AF;
-    opacity: 0.50;
+    color: #D1D5DB;
+    opacity: 1.0;
 }
 
 .key-modifier:hover,
 button.key-modifier:hover {
     border: none;
-    opacity: 0.65;
+    opacity: 1.0;
 }
 
 .key-modifier label,
-.key-modifier .key-latin-label {
+.key-modifier .key-latin-label,
+.keyboard-key.key-modifier:disabled .key-latin-label {
     font-size: 11px;
     font-weight: 500;
+    color: inherit;
+    opacity: 1.0;
 }
 
 /* State 5: Selected key (solid indigo #4F46E5 fill, white character, and a 2 px light ring) */
@@ -571,4 +601,11 @@ viewswitcherbar.icon-only label {
     min-height: 0;
     min-width: 0;
     font-size: 0;
+}
+
+/* Bottom sticky save bar on Key Assignments page */
+.save-bar {
+    background-color: @card_bg_color;
+    border-top: 1px solid alpha(currentColor, 0.14);
+    padding: 8px 14px;
 }

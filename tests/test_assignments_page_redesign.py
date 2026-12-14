@@ -39,15 +39,15 @@ def test_cm(tmp_path: Path) -> ConfigManager:
 def test_get_v2_key_shortcuts_formula(test_cm: ConfigManager) -> None:
     layout_data, _ = test_cm.load_layout("vowel")
     shortcuts = get_v2_key_shortcuts(layout_data, "KEY_B", "B")
-    assert shortcuts == ["b+a", "b+u", "b+i", "b+a+a", "b+e", "b", "b+o"]
+    assert shortcuts == ["b+e", "b+u", "b+i", "b+a", "b+e+e", "b", "b+o"]
 
 
 def test_key_states_classes(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
 
     # 1. Vowel keys marked key-fixed (check via v2_session rules, not hardcoded)
-    vowels = page.v2_session.to_layout_dict().get("vowels", {})
-    for v_evdev in vowels.keys():
+    from geezkey.core.vowels import get_all_vowel_keys
+    for v_evdev in get_all_vowel_keys(page.v2_session.to_layout_dict()):
         btn, _, _ = page._key_button_map[v_evdev]
         classes = btn.get_css_classes()
         assert "key-fixed" in classes, f"{v_evdev} should have class key-fixed"
@@ -129,19 +129,17 @@ def test_editor_card_title_badge_tiles(test_cm: ConfigManager) -> None:
         child = child.get_next_sibling()
 
     assert len(tile_shortcuts) == 7
-    assert tile_shortcuts == ["b+a", "b+u", "b+i", "b+a+a", "b+e", "b", "b+o"]
+    assert tile_shortcuts == ["b+e", "b+u", "b+i", "b+a", "b+e+e", "b", "b+o"]
     assert tile_chars == ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"]
 
 
 def test_fixed_vowel_key_click(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
-    # Click fixed vowel KEY_A
+    # Click vowel KEY_A -> jumps to Vowel keys card row, does not open consonant editor
     page._v2_on_key_clicked("KEY_A", "A")
 
-    assert page.v2_fixed_container.get_visible() is True
     assert page.v2_editor_container.get_visible() is False
-    assert page.v2_fixed_title.get_text() == "Key A"
-    assert page.v2_fixed_badge.get_text() == "Normal layer"
+    assert page.vowel_keys_card.get_visible() is True
 
 
 def test_key_label_font_sizes_never_below_minimums(test_cm: ConfigManager) -> None:
@@ -195,7 +193,8 @@ def test_info_card_removed_and_legend_updated(test_cm: ConfigManager) -> None:
         return res
 
     all_labels = find_labels(page)
-    assert any("Fixed vowel (A, U, I, E, O)" in lbl for lbl in all_labels)
+    assert any(lbl == "Vowel key" for lbl in all_labels)
+    assert not any("Fixed in vowel mode" in lbl for lbl in all_labels)
 
 
 def test_empty_state_card_placement(test_cm: ConfigManager) -> None:
@@ -209,8 +208,4 @@ def test_fixed_vowel_key_lock_icon(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
     btn_a, _, lbl_a = page._key_button_map["KEY_A"]
     assert "key-fixed" in btn_a.get_css_classes()
-    assert hasattr(lbl_a, "_lock_img")
-    # Either the lock icon is visible or the fallback text contains a lock
-    has_icon = lbl_a._lock_img.get_visible()
-    has_glyph = "🔒" in lbl_a.get_text()
-    assert has_icon or has_glyph
+    assert "vowel" in lbl_a.get_text()

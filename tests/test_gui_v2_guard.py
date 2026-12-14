@@ -123,21 +123,26 @@ def test_assignments_page_v2_adw(test_cm):
     btn, _, _ = page._key_button_map["KEY_B"]
     assert btn.get_sensitive() is True
 
-    # Note that vowel keys are not editable in this version
-    vowel_note_found = False
+    # Vowel keys card should be present; fixed-in-vowel-mode note should be removed
+    vowel_card_found = False
+    fixed_note_found = False
 
     def check_widget(w):
-        nonlocal vowel_note_found
-        if isinstance(w, Gtk.Label) and "Vowel keys (A, U, I, E, O) are fixed" in w.get_text():
-            vowel_note_found = True
-            return
+        nonlocal vowel_card_found, fixed_note_found
+        if isinstance(w, Gtk.Label):
+            txt = w.get_text()
+            if txt == "Vowel keys":
+                vowel_card_found = True
+            if "fixed in vowel mode" in txt.lower() or "cannot be edited in this version" in txt.lower():
+                fixed_note_found = True
         ch = w.get_first_child()
         while ch is not None:
             check_widget(ch)
             ch = ch.get_next_sibling()
 
     check_widget(page)
-    assert vowel_note_found is True
+    assert vowel_card_found is True
+    assert fixed_note_found is False
 
 
 def test_assignments_page_v2_gtk_fallback(test_cm, monkeypatch):
