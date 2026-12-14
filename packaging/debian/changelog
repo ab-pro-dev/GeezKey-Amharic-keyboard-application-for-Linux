@@ -1,3 +1,62 @@
+geezkey (1.2.0~alpha14-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha14.
+  * Sticky bottom save bar on Key Assignments page with Ctrl+S shortcut,
+    save toast notification, and Save/Discard/Cancel prompt on leave or
+    window close (Step L6).
+  * Improve non-assignable key contrast (>= 4.5:1) and soft destructive
+    Remove buttons in Consonant sequences.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Mon, 14 Dec 2026 15:40:00 +0300
+
+geezkey (1.2.0~alpha13-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha13.
+  * Update bundled default layout (Step L5): Form 1=E, Form 2=U, Form 3=I,
+    Form 4=A, Form 5=EE, Form 7=O, Shift+S=ሸ family, Normal X=ሠ family.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Mon, 14 Dec 2026 15:00:00 +0300
+
+geezkey (1.2.0~alpha12-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha12.
+  * Support consonant sequences (digraphs/trigraphs like ch -> ቸ and
+    ts -> ፀ) and break key (KEY_APOSTROPHE) in ComposeEngine and
+    Key Assignments UI (Step L4).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 06 Dec 2026 10:50:00 +0300
+
+geezkey (1.2.0~alpha11-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha11.
+  * Support 1-to-3-key vowel sequences via prefix tree in ComposeEngine
+    and 3-dropdown sequence editor in Key Assignments (Step L3b).
+  * Migrate layout vowel tables to vowel_sequences on save while keeping
+    backward compatibility for legacy v2 files.
+  * Fix key chart horizontal overflow around 1190 px window width.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 06 Dec 2026 10:00:00 +0300
+
+geezkey (1.2.0~alpha10-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha10.
+  * Editable vowel keys in Key Assignments (Step L3): per-form key
+    dropdowns, live examples, swap confirmation, and reset vowel keys.
+  * Home quick guide, Try it hint, and key-assignment tiles read
+    exclusively from the layout's vowel table.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 06 Dec 2026 09:10:00 +0300
+
+geezkey (1.2.0~alpha9-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha9.
+  * Remove input-switching configuration; switching uses the desktop's
+    input-source controls with a help card and settings launcher.
+  * Polish letter-shortcut editor dialog (prefill, key caps, friendly
+    validation, soft destructive Remove button).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 27 Nov 2026 17:40:00 +0300
+
 geezkey (1.2.0~alpha8-1) UNRELEASED; urgency=low
 
   * Alpha release 1.2.0~alpha8.

@@ -26,10 +26,10 @@ For detailed setup and upgrade instructions, see the [Installation Guide](docs/i
 1. **Activate the engine**: After installation, run `ibus restart` (or log out and back in).
 2. **Add input source**: Open **Settings > Keyboard**, select **Add Input Source**, search for **Amharic**, and choose **GeezKey (Amharic)**.
 3. **Switch and type**: Switch to GeezKey using your desktop's input switcher (e.g., `Super+Space`) and begin typing:
-   - Type `h` then `a` to produce `ሀ`, `h` then `u` to produce `ሁ`, `h` then `i` to produce `ሂ`.
-   - Type `h` then `a` then `a` (double `a`) to produce `ሃ`.
-   - Type `h` then `e` to produce `ሄ`, `h` alone (or wait for timeout) to produce `ህ`, and `h` then `o` to produce `ሆ`.
-   - To type the word "salaam" (`ሰላም`), type `s` + `a` (`ሰ`), `l` + `a` + `a` (`ላ`), and `m` alone (`ም`).
+   - Type `h` then `e` to produce `ሀ`, `h` then `u` to produce `ሁ`, `h` then `i` to produce `ሂ`.
+   - Type `h` then `a` to produce `ሃ`.
+   - Type `h` then `e` then `e` (double `e`) to produce `ሄ`, `h` alone (or wait for timeout) to produce `ህ`, and `h` then `o` to produce `ሆ`.
+   - To type the word "selam" (`ሰላም`), type `s` + `e` (`ሰ`), `l` + `a` (`ላ`), and `m` alone (`ም`).
 4. **Manage layouts & preferences**: Open the **GeezKey** application from your application menu or terminal (`geezkey`) to customize key assignments, adjust wait time, or import layouts.
 
 ## Tested Environments
@@ -56,7 +56,7 @@ The following environments have **not** been tested:
 - **Fixed vowel keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be edited in the UI.
 - **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
 - **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Shortcuts page**: The Shortcuts page configures GNOME's desktop-wide input switching shortcut (`org.gnome.desktop.wm.keybindings switch-input-source`). It only works on GNOME and has no effect on other desktop environments.
+- **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (for example `Super+Space` or the top-bar language indicator on GNOME/Ubuntu). The Shortcuts page links to your system keyboard settings and manages GeezKey's customizable letter shortcuts (`Ctrl+Shift+<key>` / `Ctrl+Shift+Alt+<key>`).
 - **No layout deletion in GUI**: The application does not currently have a "Delete Layout" button. To remove a layout, delete its JSON file manually from `~/.config/geezkey/layouts/`.
 - **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts.
 
