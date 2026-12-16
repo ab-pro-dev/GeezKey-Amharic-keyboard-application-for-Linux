@@ -1,3 +1,18 @@
+geezkey (1.2.0~rc1-1) UNRELEASED; urgency=low
+
+  * Release candidate 1.2.0~rc1 (changes since 1.1.0-rc1):
+  * Redesigned GTK 4 / Libadwaita interface with indigo accent, system
+    light/dark theme tracking, responsive 360px-1400px layout, Home
+    Quick guide and Try it scratchpad, and Delete layout button.
+  * Redesigned Key Assignments page with interactive keyboard chart,
+    sticky bottom save bar, Ctrl+S shortcut, and save toast.
+  * Customizable 1-to-3-key vowel sequences (default: E, U, I, A, EE, O)
+    and consonant sequences (ch -> ቸ, ts -> ፀ, plus break key ').
+  * Customizable labialized letter shortcuts (Ctrl+Shift+<key> and
+    Ctrl+Shift+Alt+<key>) and desktop keyboard settings launcher.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Wed, 16 Dec 2026 12:50:00 +0300
+
 geezkey (1.2.0~alpha14-1) UNRELEASED; urgency=low
 
   * Alpha release 1.2.0~alpha14.
