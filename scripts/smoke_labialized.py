@@ -38,13 +38,12 @@ KEY_TO_KEYCODE: dict[str, int] = {v: k for k, v in KEYCODE_TO_KEY.items()}
 
 # 25 unique labialized characters in the default layout
 DEFAULT_SHORTCUTS = [
-    # 19 Ctrl+Shift chords (Normal/base layer)
+    # 18 Ctrl+Shift chords (Normal/base layer)
     ("ኋ", "ctrl+shift+KEY_H", False),
     ("ሏ", "ctrl+shift+KEY_L", False),
     ("ሟ", "ctrl+shift+KEY_M", False),
     ("ሯ", "ctrl+shift+KEY_R", False),
     ("ሷ", "ctrl+shift+KEY_S", False),
-    ("ሿ", "ctrl+shift+KEY_X", False),
     ("ቋ", "ctrl+shift+KEY_Q", False),
     ("ቧ", "ctrl+shift+KEY_B", False),
     ("ቯ", "ctrl+shift+KEY_V", False),
@@ -58,7 +57,8 @@ DEFAULT_SHORTCUTS = [
     ("ጓ", "ctrl+shift+KEY_G", False),
     ("ፏ", "ctrl+shift+KEY_F", False),
     ("ፗ", "ctrl+shift+KEY_P", False),
-    # 6 Ctrl+Shift+Alt chords (Shift layer)
+    # 7 Ctrl+Shift+Alt chords (Shift layer)
+    ("ሿ", "ctrl+shift+alt+KEY_S", True),
     ("ጧ", "ctrl+shift+alt+KEY_T", True),
     ("ጯ", "ctrl+shift+alt+KEY_C", True),
     ("ኟ", "ctrl+shift+alt+KEY_N", True),
