@@ -46,17 +46,28 @@ def test_app_loads_default_layout_via_config_manager(tmp_path: Path):
 
 
 def test_packaging_desktop_file_valid():
-    """Verify packaging/geezkey.desktop exists and contains correct metadata."""
-    desktop_file = REPO_ROOT / "packaging" / "geezkey.desktop"
+    """Verify packaging/<application-id>.desktop exists and contains correct metadata."""
+    from geezkey.main import APP_ID
+
+    desktop_file = REPO_ROOT / "packaging" / f"{APP_ID}.desktop"
     assert desktop_file.is_file()
+
+    # Ensure old launcher is removed
+    old_desktop_file = REPO_ROOT / "packaging" / "geezkey.desktop"
+    assert not old_desktop_file.exists(), f"Old {old_desktop_file} must be removed"
 
     content = desktop_file.read_text(encoding="utf-8")
     assert "[Desktop Entry]" in content
     assert "Name=GeezKey" in content
     assert "Exec=geezkey" in content
-    assert "Icon=geezkey" in content
+    assert f"Icon={APP_ID}" in content
+    assert f"StartupWMClass={APP_ID}" in content
     assert "Categories=Utility;" in content
     assert "Terminal=false" in content
+
+    # Verify icon exists in package
+    icon_pkg_file = REPO_ROOT / "packaging" / "icons" / "hicolor" / "128x128" / "apps" / f"{APP_ID}.png"
+    assert icon_pkg_file.is_file()
 
     validator = shutil.which("desktop-file-validate")
     if validator:
@@ -72,7 +83,7 @@ def test_packaging_ibus_component_template():
     content = component_template.read_text(encoding="utf-8")
     assert "<exec>/usr/bin/geezkey-engine</exec>" in content
     assert "<name>org.freedesktop.IBus.GeezKey</name>" in content
-    assert "<version>1.1.0rc1</version>" in content
+    assert "<version>1.2.0~rc1</version>" in content
     assert "Packaging Template" in content
     assert "src/geezkey/ibus/component.xml" in content
 
@@ -100,7 +111,7 @@ def test_rendered_ibus_component_xml():
 
     ver_elem = root.find("version")
     assert ver_elem is not None
-    assert ver_elem.text == "1.1.0rc1"
+    assert ver_elem.text == "1.2.0~rc1"
 
     engines = root.findall(".//engine/name")
     engine_names = [e.text for e in engines]
@@ -120,4 +131,67 @@ def test_debian_packaging_files_exist():
     build_script = REPO_ROOT / "scripts" / "build_deb.sh"
     assert build_script.is_file()
     assert os.access(build_script, os.X_OK)
+
+
+def test_packaging_icons_exist():
+    """Verify all standard FreeDesktop hicolor icons and pixmap exist."""
+    icons_dir = REPO_ROOT / "packaging" / "icons"
+    assert (icons_dir / "geezkey.png").is_file()
+
+    expected_sizes = [16, 24, 32, 48, 64, 128, 256, 512]
+    for size in expected_sizes:
+        dim = f"{size}x{size}"
+        hicolor_app = icons_dir / "hicolor" / dim / "apps" / "geezkey.png"
+        assert hicolor_app.is_file(), f"Missing icon {hicolor_app}"
+        assert hicolor_app.stat().st_size > 0
+
+        # Also check org.geezkey.GeezKey.png
+        app_id_icon = icons_dir / "hicolor" / dim / "apps" / "org.geezkey.GeezKey.png"
+        assert app_id_icon.is_file(), f"Missing app-id icon {app_id_icon}"
+
+    # Verify debian install rules include icons
+    install_file = REPO_ROOT / "packaging" / "debian" / "geezkey.install"
+    install_text = install_file.read_text(encoding="utf-8")
+    assert "packaging/icons/hicolor/* usr/share/icons/hicolor/" in install_text
+    assert "packaging/icons/geezkey.png usr/share/pixmaps/" in install_text
+
+
+def test_bundled_icons_exist():
+    """Verify bundled icons for wheel and uninstalled execution exist."""
+    bundled_dir = REPO_ROOT / "src" / "geezkey" / "data" / "icons"
+    assert (bundled_dir / "geezkey.png").is_file()
+    assert (bundled_dir / "geezkey_128.png").is_file()
+
+    for size in [16, 24, 32, 48, 64, 128, 256, 512]:
+        dim = f"{size}x{size}"
+        assert (bundled_dir / "hicolor" / dim / "apps" / "geezkey.png").is_file()
+        assert (bundled_dir / "hicolor" / dim / "apps" / "org.geezkey.GeezKey.png").is_file()
+
+
+def test_stylesheet_and_fonts_packaging():
+    """Verify src/geezkey/app/style.css variables, classes, and font recommendations."""
+    style_path = REPO_ROOT / "src" / "geezkey" / "app" / "style.css"
+    assert style_path.is_file()
+    content = style_path.read_text(encoding="utf-8")
+
+    assert "#4F46E5" in content
+    assert "surface" in content
+    assert "card_background" in content
+    assert "card_border" in content
+    assert "app_text" in content
+    assert "muted_text" in content
+    assert "accent_color" in content
+    assert ".ethiopic" in content
+    assert "Noto Sans Ethiopic" in content
+    assert "Abyssinica SIL" in content
+
+    # pyproject.toml package data includes style.css
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"geezkey.app" = ["style.css"]' in pyproject
+
+    # debian/control recommends fonts-noto-core
+    control = (REPO_ROOT / "packaging" / "debian" / "control").read_text(encoding="utf-8")
+    assert "fonts-noto-core" in control
+
+
 

@@ -1,3 +1,173 @@
+geezkey (1.2.0~rc1-1) UNRELEASED; urgency=low
+
+  * Release candidate 1.2.0~rc1 (changes since 1.1.0-rc1):
+  * Redesigned GTK 4 / Libadwaita interface with indigo accent, system
+    light/dark theme tracking, responsive 360px-1400px layout, Home
+    Quick guide and Try it scratchpad, and Delete layout button.
+  * Redesigned Key Assignments page with interactive keyboard chart,
+    sticky bottom save bar, Ctrl+S shortcut, and save toast.
+  * Customizable 1-to-3-key vowel sequences (default: E, U, I, A, EE, O)
+    and consonant sequences (ch -> ቸ, ts -> ፀ, plus break key ').
+  * Customizable labialized letter shortcuts (Ctrl+Shift+<key> and
+    Ctrl+Shift+Alt+<key>) and desktop keyboard settings launcher.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Wed, 16 Dec 2026 12:50:00 +0300
+
+geezkey (1.2.0~alpha14-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha14.
+  * Sticky bottom save bar on Key Assignments page with Ctrl+S shortcut,
+    save toast notification, and Save/Discard/Cancel prompt on leave or
+    window close (Step L6).
+  * Improve non-assignable key contrast (>= 4.5:1) and soft destructive
+    Remove buttons in Consonant sequences.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Mon, 14 Dec 2026 15:40:00 +0300
+
+geezkey (1.2.0~alpha13-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha13.
+  * Update bundled default layout (Step L5): Form 1=E, Form 2=U, Form 3=I,
+    Form 4=A, Form 5=EE, Form 7=O, Shift+S=ሸ family, Normal X=ሠ family.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Mon, 14 Dec 2026 15:00:00 +0300
+
+geezkey (1.2.0~alpha12-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha12.
+  * Support consonant sequences (digraphs/trigraphs like ch -> ቸ and
+    ts -> ፀ) and break key (KEY_APOSTROPHE) in ComposeEngine and
+    Key Assignments UI (Step L4).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 06 Dec 2026 10:50:00 +0300
+
+geezkey (1.2.0~alpha11-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha11.
+  * Support 1-to-3-key vowel sequences via prefix tree in ComposeEngine
+    and 3-dropdown sequence editor in Key Assignments (Step L3b).
+  * Migrate layout vowel tables to vowel_sequences on save while keeping
+    backward compatibility for legacy v2 files.
+  * Fix key chart horizontal overflow around 1190 px window width.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 06 Dec 2026 10:00:00 +0300
+
+geezkey (1.2.0~alpha10-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha10.
+  * Editable vowel keys in Key Assignments (Step L3): per-form key
+    dropdowns, live examples, swap confirmation, and reset vowel keys.
+  * Home quick guide, Try it hint, and key-assignment tiles read
+    exclusively from the layout's vowel table.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 06 Dec 2026 09:10:00 +0300
+
+geezkey (1.2.0~alpha9-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha9.
+  * Remove input-switching configuration; switching uses the desktop's
+    input-source controls with a help card and settings launcher.
+  * Polish letter-shortcut editor dialog (prefill, key caps, friendly
+    validation, soft destructive Remove button).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 27 Nov 2026 17:40:00 +0300
+
+geezkey (1.2.0~alpha8-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha8.
+  * Customizable letter shortcuts editor and chords management (Step L2c).
+  * Safe layout save with customizable letter shortcut chords.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 22 Nov 2026 21:00:00 +0300
+
+geezkey (1.2.0~alpha7-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha7.
+  * Add customizable labialized shortcut chords
+    (Ctrl+Shift+<key> / Ctrl+Shift+Alt+<key>).
+  * Add labialized letter shortcuts preference toggle and
+    shortcuts page section.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 22 Nov 2026 18:35:00 +0300
+
+geezkey (1.2.0~alpha6-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha6.
+  * Delete layout button in UI and safe layout trashing.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 22 Nov 2026 14:15:00 +0300
+
+geezkey (1.2.0~alpha5-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha5.
+  * Polish Key Assignments: minimum label font sizes (modifier 11px,
+    corner 10px, vowel 11px).
+  * Add lock icon to fixed vowel keys and update legend to
+    Fixed vowel (A, U, I, E, O).
+  * Remove info card and align empty-state card directly below chart.
+  * Ensure distinct background colors across all five key states
+    in light and dark themes.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 20 Nov 2026 12:30:00 +0300
+
+geezkey (1.2.0~alpha4-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha4.
+  * Redesign Key Assignments page with responsive scaling and state classes.
+  * Form tiles with typing shortcut combos (b+a..b+o) and single picker.
+  * Fixed vowel key indicators, more-actions menu with reset confirmation.
+  * Extend automated responsive layout check script with pixel samples.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 20 Nov 2026 11:42:00 +0300
+
+geezkey (1.2.0~alpha3-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha3.
+  * Responsive layout: Adw.ViewSwitcherTitle and Adw.ViewSwitcherBar.
+  * Clamped and horizontally scrolled keyboard charts for narrow screens.
+  * FlowBox wrapping for Key Assignments and LetterPicker dialogs.
+  * Automated responsive layout test script (scripts/layout_check.py).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Fri, 20 Nov 2026 10:45:00 +0300
+
+geezkey (1.2.0~alpha2-3) UNRELEASED; urgency=low
+
+  * Fix dark mode background by removing static window_bg_color overrides.
+  * Restore native Libadwaita theme color resolution for light and dark.
+  * Ensure selected header tab renders with solid indigo and white text.
+  * Add offscreen pixel proof test script (scripts/render_check.py).
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 21:30:00 +0300
+
+geezkey (1.2.0~alpha2-2) UNRELEASED; urgency=low
+
+  * Fix system theme tracking on plain GTK via Gio.Settings watcher.
+  * Ensure selected header tab is visible with indigo background and white text.
+  * Unify card surfaces, Try it visible border, and key chart contrast.
+  * Dock identity: org.geezkey.GeezKey.desktop, StartupWMClass, icon caches.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 16:30:00 +0300
+
+geezkey (1.2.0~alpha2-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha2.
+  * System theme integration (live follow system dark/light mode).
+  * High contrast indigo text (#A5B4FC / #4338CA) and filled styling.
+  * Selected header tab highlight in Adw and GTK view switchers.
+  * Scaled Ethiopic typography (~1.4x) across UI components.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 15:45:00 +0300
+
+geezkey (1.2.0~alpha1-1) UNRELEASED; urgency=low
+
+  * Alpha release 1.2.0~alpha1.
+  * Modern indigo accent UI redesign with solid light and dark theme styling.
+  * Responsive header bar with application logo and dynamic title visibility.
+  * Quick guide card displaying active vowel combination chart for KEY_H.
+  * Interactive Try It scratchpad for instant live typing testing.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Thu, 19 Nov 2026 15:00:00 +0300
+
 geezkey (1.1.0~rc1-1) UNRELEASED; urgency=low
 
   * Release candidate 1.1.0~rc1.

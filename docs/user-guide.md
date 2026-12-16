@@ -13,28 +13,28 @@ Pressing a consonant key initially displays the consonant's **6th form** (*Sades
 
 | Combination | Order (Name) | Example with 'h' | Resulting Character |
 |:---|:---|:---|:---|
-| `h` + `a` | 1st order (*Ge'ez*) | `h` + `a` | **ሀ** |
+| `h` + `e` | 1st order (*Ge'ez*) | `h` + `e` | **ሀ** |
 | `h` + `u` | 2nd order (*Ka'eb*) | `h` + `u` | **ሁ** |
 | `h` + `i` | 3rd order (*Sales*) | `h` + `i` | **ሂ** |
-| `h` + `a` + `a` | 4th order (*Rabe*) | `h` + `a` + `a` (double `a`) | **ሃ** |
-| `h` + `e` | 5th order (*Hames*) | `h` + `e` | **ሄ** |
+| `h` + `a` | 4th order (*Rabe*) | `h` + `a` | **ሃ** |
+| `h` + `e` + `e` | 5th order (*Hames*) | `h` + `e` + `e` (double `e`) | **ሄ** |
 | `h` alone / timeout | 6th order (*Sades*) | `h` alone (or wait) | **ህ** |
 | `h` + `o` | 7th order (*Sabe*) | `h` + `o` | **ሆ** |
 
-### Typing Whole Words (Example: "salaam")
-To type the word **"salaam"** (**ሰላም**):
-1. Press `s` then `a` -> produces **ሰ** (1st form of S family).
-2. Press `l` then `a` then `a` -> produces **ላ** (4th form of L family via double `a`).
+### Typing Whole Words (Example: "selam")
+To type the word **"selam"** (**ሰላም**):
+1. Press `s` then `e` -> produces **ሰ** (1st form of S family).
+2. Press `l` then `a` -> produces **ላ** (4th form of L family).
 3. Press `m` alone and press space or type the next word -> produces **ም** (6th form of M family).
 Result: **ሰላም**
 
 ### Standalone Vowels
 When a vowel key is pressed without any preceding consonant, it produces the standalone vowel family:
-- `a` alone -> **አ** (1st form)
+- `e` alone -> **አ** (1st form)
 - `u` alone -> **ኡ** (2nd form)
 - `i` alone -> **ኢ** (3rd form)
-- `a` + `a` (double `a`) -> **ኣ** (4th form)
-- `e` alone -> **ኤ** (5th form)
+- `a` alone -> **ኣ** (4th form)
+- `e` + `e` (double `e`) -> **ኤ** (5th form)
 - `Shift+E` -> **እ** (6th form, direct key on the Shift layer)
 - `o` alone -> **ኦ** (7th form)
 
@@ -89,11 +89,9 @@ An interactive visual editor for customizing the active keyboard layout:
 - **Fixed Vowel Keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be reassigned in the editor.
 
 ### 4. Shortcuts
-Inspects and manages your desktop's input switching shortcut:
-- Displays current GNOME and IBus switching shortcuts.
-- Allows specifying a new shortcut for GNOME's input source switching (`org.gnome.desktop.wm.keybindings switch-input-source`).
-- Accepts standard shortcut notations such as `Ctrl+Space` or `<Control>space`, automatically storing them in GNOME's canonical format (`['<Control>space']`).
-- **Restore Default**: Restores GNOME's factory default shortcut (`<Super>space`).
+Explains input-source switching and lets you customize letter shortcuts:
+- **Switching between English and Amharic**: Uses your desktop's input-source controls (such as `Super+Space` or the top-bar language indicator). Includes an **Open Keyboard Settings** button to launch your desktop's keyboard settings.
+- **Letter shortcuts**: Lists and edits customizable `Ctrl+Shift+<key>` and `Ctrl+Shift+Alt+<key>` shortcuts (for labialized Ethiopic letters like `ኋ`, `ሏ`, `ሟ`, `ጧ`) while GeezKey Amharic input is active.
 - *(Note: This page manages GNOME's desktop-wide input switcher; it has no effect on non-GNOME desktop environments).*
 
 ### 5. Preferences
@@ -104,7 +102,7 @@ Configures application behavior and appearance:
 - **Launch on Login**: Enables or disables background startup by managing `~/.config/autostart/geezkey.desktop`.
 
 ### 6. About
-Displays version information (`1.1.0rc1`), application description, MIT license reference, and links to documentation and the source repository.
+Displays version information (`1.2.0rc1`), application description, MIT license reference, and links to documentation and the source repository.
 
 ---
 
@@ -233,11 +231,8 @@ The following environments have **not** been tested:
 
 ## Known Limitations
 
-- **Labialized letters**: Typing for the labialized "w" letters (for example ጓ ቋ ኳ ሏ ሟ ሷ ቧ) is not implemented yet (the layout file format already has room for the "w" series).
-- **Fixed vowel keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be edited in the UI.
-- **No application icon**: The application does not yet bundle custom icon artwork and uses generic system/settings icons.
+- **IBus only**: Requires the IBus input method framework.
 - **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
 - **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Shortcuts page**: The Shortcuts page configures GNOME's desktop-wide input switching shortcut (`org.gnome.desktop.wm.keybindings switch-input-source`). It only works on GNOME and has no effect on other desktop environments.
-- **No layout deletion in GUI**: The application does not currently have a "Delete Layout" button. To remove a layout, delete its JSON file manually from `~/.config/geezkey/layouts/`.
-- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts.
+- **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (e.g., `Super+Space` or the language indicator). GeezKey does not modify system input-switching shortcuts.
+- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts (except configured `Ctrl+Shift` / `Ctrl+Shift+Alt` letter shortcuts).

@@ -1,8 +1,8 @@
 """Pure, GTK-free and IBus-free compose engine for GeezKey.
 
-Implements the vowel-combination state machine (IDLE, PENDING_CONSONANT, PENDING_VOWEL).
-Supports layout format v2 with 34 Amharic families and direct entries,
-and provides seamless backward compatibility for legacy v1 layouts.
+Implements the vowel-combination state machine (IDLE, PENDING_CONSONANT, PENDING_VOWEL)
+using a prefix tree (trie) of 1-to-3-key vowel sequences.
+Supports layout format v2 and backward compatibility for legacy v1 layouts.
 Strictly enforces privacy: never logs, prints, or stores typed text.
 """
 
@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any
 
+from geezkey.core.consonant_sequences import get_break_key, get_consonant_sequences
 from geezkey.core.layout_v2 import convert_v1_to_v2
 from geezkey.core.validation import ALLOWED_KEYS
+from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
 
 
 class ComposeMode(Enum):
@@ -35,12 +37,34 @@ class ComposeAction:
     consumed: bool = False
 
 
+class _TrieNode:
+    """Node in the vowel-sequence prefix tree."""
+
+    __slots__ = ("form", "children")
+
+    def __init__(self) -> None:
+        self.form: int | None = None
+        self.children: dict[str, _TrieNode] = {}
+
+
+class _CTrieNode:
+    """Node in the consonant-sequence prefix tree."""
+
+    __slots__ = ("target_family", "children")
+
+    def __init__(self) -> None:
+        self.target_family: list[str] | None = None
+        self.children: dict[str, _CTrieNode] = {}
+
+
 class ComposeEngine:
     """Pure compose engine translating keystrokes into Ethiopic vowel-combinations."""
 
     def __init__(self, layout: dict[str, Any] | Any) -> None:
-        self._vowels: dict[str, int] = {}
-        self._double_press: dict[str, int] = {}
+        self.layout: dict[str, Any] = layout if isinstance(layout, dict) else {}
+        self._seq_root = _TrieNode()
+        self._cseq_root = _CTrieNode()
+        self._break_key: str | None = None
         self._standalone_vowels: list[str] = []
 
         self._base_families: dict[str, list[str]] = {}
@@ -58,26 +82,16 @@ class ComposeEngine:
         schema_ver = layout.get("schema_version")
         if schema_ver == 1:
             layout_data = convert_v1_to_v2(layout)
-        elif schema_ver == 2:
-            layout_data = layout
         else:
             layout_data = layout
 
-        vowels_raw = layout_data.get("vowels")
-        if isinstance(vowels_raw, dict):
-            self._vowels = {
-                k: int(v)
-                for k, v in vowels_raw.items()
-                if k in ALLOWED_KEYS and isinstance(v, int) and 1 <= v <= 7
-            }
-
-        double_raw = layout_data.get("double_press")
-        if isinstance(double_raw, dict):
-            self._double_press = {
-                k: int(v)
-                for k, v in double_raw.items()
-                if k in ALLOWED_KEYS and isinstance(v, int) and 1 <= v <= 7
-            }
+        seqs = get_vowel_sequences(layout_data)
+        self._seq_root = _TrieNode()
+        for form_num, seq in seqs.items():
+            node = self._seq_root
+            for k in seq:
+                node = node.children.setdefault(k, _TrieNode())
+            node.form = form_num
 
         standalone_raw = layout_data.get("standalone_vowels")
         if isinstance(standalone_raw, list) and len(standalone_raw) == 7:
@@ -103,13 +117,51 @@ class ComposeEngine:
                         elif isinstance(v, str):
                             self._shift_direct[k] = v
 
+        self._cseq_root = _CTrieNode()
+        for entry in get_consonant_sequences(layout_data):
+            t_key = entry["target"]["key"]
+            t_layer = entry["target"]["layer"]
+            t_fam = (
+                self._base_families.get(t_key)
+                if t_layer == "base"
+                else self._shift_families.get(t_key)
+            )
+            if t_fam is None:
+                continue
+            cnode = self._cseq_root
+            for k in entry["keys"]:
+                cnode = cnode.children.setdefault(k, _CTrieNode())
+            cnode.target_family = t_fam
+
+        self._break_key = get_break_key(layout_data)
+
     def _reset_state(self) -> None:
         self._mode = ComposeMode.IDLE
         self._pending_char: str | None = None
         self._current_family: list[str] | None = None
-        self._current_order: int | None = None
-        self._last_vowel_key: str | None = None
-        self._vowel_count: int = 0
+        self._cseq_node: _CTrieNode | None = None
+        self._seq_node: _TrieNode | None = None
+        self._typed_seq: list[str] = []
+        self._last_complete_form: int | None = None
+        self._last_complete_len: int = 0
+
+    def _finalize_pending_text(self) -> str | None:
+        """Resolve the text to commit for the current pending state."""
+        if self._mode == ComposeMode.IDLE:
+            return None
+        if self._seq_node is None:
+            return self._pending_char
+        if self._last_complete_form is not None:
+            if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
+                matched = self._current_family[self._last_complete_form - 1]
+            else:
+                matched = self._get_standalone_char(self._last_complete_form)
+            trailing = self._typed_seq[self._last_complete_len:]
+            return matched + "".join(key_to_typing_char(k) for k in trailing)
+        trailing_text = "".join(key_to_typing_char(k) for k in self._typed_seq)
+        if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
+            return self._current_family[5] + trailing_text
+        return trailing_text or None
 
     @property
     def has_pending(self) -> bool:
@@ -119,7 +171,7 @@ class ComposeEngine:
     @property
     def pending_text(self) -> str | None:
         """Current preedit string, or None if idle."""
-        return self._pending_char
+        return self._pending_char or None if self._pending_char is not None else None
 
     @property
     def mode(self) -> ComposeMode:
@@ -132,28 +184,30 @@ class ComposeEngine:
 
     def commit_pending(self) -> ComposeAction:
         """Commit whatever is currently pending and transition to IDLE."""
-        if self._mode != ComposeMode.IDLE and self._pending_char is not None:
-            commit = self._pending_char
+        if self._mode != ComposeMode.IDLE:
+            commit = self._finalize_pending_text()
             self._reset_state()
-            return ComposeAction(
-                commit_text=commit,
-                preedit_text=None,
-                stop_timer=True,
-                consumed=True,
-            )
+            if commit:
+                return ComposeAction(
+                    commit_text=commit,
+                    preedit_text=None,
+                    stop_timer=True,
+                    consumed=True,
+                )
         return ComposeAction(consumed=False)
 
     def on_timeout(self) -> ComposeAction:
         """Timer expired while pending: commit current character and transition to IDLE."""
-        if self._mode != ComposeMode.IDLE and self._pending_char is not None:
-            commit = self._pending_char
+        if self._mode != ComposeMode.IDLE:
+            commit = self._finalize_pending_text()
             self._reset_state()
-            return ComposeAction(
-                commit_text=commit,
-                preedit_text=None,
-                stop_timer=True,
-                consumed=True,
-            )
+            if commit:
+                return ComposeAction(
+                    commit_text=commit,
+                    preedit_text=None,
+                    stop_timer=True,
+                    consumed=True,
+                )
         return ComposeAction(consumed=False)
 
     def on_backspace(self) -> ComposeAction:
@@ -170,8 +224,8 @@ class ComposeEngine:
 
     def on_escape(self) -> ComposeAction:
         """Escape pressed: if pending, commit current character and pass Escape through."""
-        if self._mode != ComposeMode.IDLE and self._pending_char is not None:
-            commit = self._pending_char
+        if self._mode != ComposeMode.IDLE:
+            commit = self._finalize_pending_text()
             self._reset_state()
             return ComposeAction(
                 commit_text=commit,
@@ -192,8 +246,8 @@ class ComposeEngine:
         """Process a key event and return the appropriate ComposeAction."""
         # 1. Shortcuts with modifiers (Ctrl, Alt, Meta) commit pending and pass through
         if ctrl or alt or meta:
-            if self._mode != ComposeMode.IDLE and self._pending_char is not None:
-                commit = self._pending_char
+            if self._mode != ComposeMode.IDLE:
+                commit = self._finalize_pending_text()
                 self._reset_state()
                 return ComposeAction(
                     commit_text=commit,
@@ -205,8 +259,8 @@ class ComposeEngine:
 
         # 2. Key must be recognized in ALLOWED_KEYS
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
-            if self._mode != ComposeMode.IDLE and self._pending_char is not None:
-                commit = self._pending_char
+            if self._mode != ComposeMode.IDLE:
+                commit = self._finalize_pending_text()
                 self._reset_state()
                 return ComposeAction(
                     commit_text=commit,
@@ -216,47 +270,102 @@ class ComposeEngine:
                 )
             return ComposeAction(consumed=False)
 
-        # 3. Resolve key mapping in active layer
+        # 3. If currently inside an active vowel sequence, try to extend it
+        if self._seq_node is not None:
+            if (not shift) and (key in self._seq_node.children):
+                node = self._seq_node.children[key]
+                self._seq_node = node
+                self._typed_seq.append(key)
+                if node.form is not None:
+                    self._last_complete_form = node.form
+                    self._last_complete_len = len(self._typed_seq)
+                    if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
+                        self._pending_char = self._current_family[node.form - 1]
+                    else:
+                        self._pending_char = self._get_standalone_char(node.form)
+                return ComposeAction(
+                    commit_text=None,
+                    preedit_text=self._pending_char or None,
+                    restart_timer=True,
+                    consumed=True,
+                )
+
+            # Sequence cannot grow with this key: finalize and re-process key in IDLE
+            commit_prefix = self._finalize_pending_text() or ""
+            self._reset_state()
+            next_act = self.process_key(key, shift=shift, ctrl=ctrl, alt=alt, meta=meta)
+            combined = commit_prefix + (next_act.commit_text or "")
+            return ComposeAction(
+                commit_text=combined if combined else None,
+                preedit_text=next_act.preedit_text,
+                restart_timer=next_act.restart_timer,
+                stop_timer=next_act.stop_timer,
+                consumed=next_act.consumed,
+            )
+
+        # 4. Break key: if a consonant is pending, commit it alone and swallow the key
+        if (
+            self._break_key is not None
+            and not shift
+            and key == self._break_key
+            and self._mode == ComposeMode.PENDING_CONSONANT
+        ):
+            commit = self._finalize_pending_text()
+            self._reset_state()
+            return ComposeAction(
+                commit_text=commit,
+                preedit_text=None,
+                stop_timer=True,
+                consumed=True,
+            )
+
+        # 4.5. Consonant sequence extension (while unvocalized consonant is pending)
+        if (
+            self._mode == ComposeMode.PENDING_CONSONANT
+            and self._seq_node is None
+            and self._cseq_node is not None
+            and not shift
+            and key in self._cseq_node.children
+        ):
+            cnode = self._cseq_node.children[key]
+            self._cseq_node = cnode
+            if cnode.target_family is not None:
+                self._current_family = cnode.target_family
+                self._pending_char = cnode.target_family[5]
+            return ComposeAction(
+                commit_text=None,
+                preedit_text=self._pending_char,
+                restart_timer=True,
+                consumed=True,
+            )
+
+        # 5. Resolve key mapping in active layer (at trie root: IDLE or unvocalized PENDING_CONSONANT)
         families = self._shift_families if shift else self._base_families
         direct = self._shift_direct if shift else self._base_direct
 
         consonant_family = families.get(key)
         direct_char = direct.get(key)
-        is_vowel = (not shift) and (key in self._vowels) and (consonant_family is None)
 
-        # 4. Handle Consonant Family key press
+        # 6. Handle Consonant Family key press
         if consonant_family is not None:
-            # 6th form (Sades) is at index 5
             new_pending = consonant_family[5]
-            if self._mode == ComposeMode.IDLE:
-                self._mode = ComposeMode.PENDING_CONSONANT
-                self._current_family = consonant_family
-                self._current_order = 6
-                self._pending_char = new_pending
-                self._last_vowel_key = None
-                self._vowel_count = 0
-                return ComposeAction(
-                    commit_text=None,
-                    preedit_text=new_pending,
-                    restart_timer=True,
-                    consumed=True,
-                )
-            else:
-                commit = self._pending_char
-                self._mode = ComposeMode.PENDING_CONSONANT
-                self._current_family = consonant_family
-                self._current_order = 6
-                self._pending_char = new_pending
-                self._last_vowel_key = None
-                self._vowel_count = 0
-                return ComposeAction(
-                    commit_text=commit,
-                    preedit_text=new_pending,
-                    restart_timer=True,
-                    consumed=True,
-                )
+            commit = self._pending_char if self._mode != ComposeMode.IDLE else None
+            self._mode = ComposeMode.PENDING_CONSONANT
+            self._current_family = consonant_family
+            self._pending_char = new_pending
+            self._cseq_node = self._cseq_root.children.get(key) if not shift else None
+            self._seq_node = None
+            self._typed_seq = []
+            self._last_complete_form = None
+            self._last_complete_len = 0
+            return ComposeAction(
+                commit_text=commit,
+                preedit_text=new_pending,
+                restart_timer=True,
+                consumed=True,
+            )
 
-        # 5. Handle Direct Entry key press (punctuation, digits)
+        # 6. Handle Direct Entry key press (punctuation, digits, Shift+E)
         if direct_char is not None:
             if self._mode == ComposeMode.IDLE:
                 return ComposeAction(
@@ -265,27 +374,48 @@ class ComposeEngine:
                     stop_timer=True,
                     consumed=True,
                 )
-            else:
-                commit = (self._pending_char or "") + direct_char
-                self._reset_state()
+            commit = (self._pending_char or "") + direct_char
+            self._reset_state()
+            return ComposeAction(
+                commit_text=commit,
+                preedit_text=None,
+                stop_timer=True,
+                consumed=True,
+            )
+
+        # 7. Handle start of a Vowel Sequence
+        if (not shift) and (key in self._seq_root.children):
+            node = self._seq_root.children[key]
+            if self._mode == ComposeMode.IDLE:
+                self._mode = ComposeMode.PENDING_VOWEL
+                self._current_family = None
+                self._seq_node = node
+                self._typed_seq = [key]
+                if node.form is not None:
+                    self._last_complete_form = node.form
+                    self._last_complete_len = 1
+                    self._pending_char = self._get_standalone_char(node.form)
+                else:
+                    self._last_complete_form = None
+                    self._last_complete_len = 0
+                    self._pending_char = ""
                 return ComposeAction(
-                    commit_text=commit,
-                    preedit_text=None,
-                    stop_timer=True,
+                    commit_text=None,
+                    preedit_text=self._pending_char or None,
+                    restart_timer=True,
                     consumed=True,
                 )
 
-        # 6. Handle Vowel key press
-        if is_vowel:
-            vowel_order = self._vowels[key]
-
-            # Case 6a: In IDLE -> start standalone vowel
-            if self._mode == ComposeMode.IDLE:
-                self._mode = ComposeMode.PENDING_VOWEL
-                self._current_order = vowel_order
-                self._pending_char = self._get_standalone_char(vowel_order)
-                self._last_vowel_key = key
-                self._vowel_count = 1
+            if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
+                self._seq_node = node
+                self._typed_seq = [key]
+                if node.form is not None:
+                    self._last_complete_form = node.form
+                    self._last_complete_len = 1
+                    self._pending_char = self._current_family[node.form - 1]
+                else:
+                    self._last_complete_form = None
+                    self._last_complete_len = 0
                 return ComposeAction(
                     commit_text=None,
                     preedit_text=self._pending_char,
@@ -293,119 +423,9 @@ class ComposeEngine:
                     consumed=True,
                 )
 
-            # Case 6b: In PENDING_CONSONANT
-            if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
-                # If consonant was unvocalized (order 6, vowel_count 0): first vowel press
-                if self._vowel_count == 0:
-                    self._current_order = vowel_order
-                    self._pending_char = self._current_family[vowel_order - 1]
-                    self._last_vowel_key = key
-                    self._vowel_count = 1
-                    return ComposeAction(
-                        commit_text=None,
-                        preedit_text=self._pending_char,
-                        restart_timer=True,
-                        consumed=True,
-                    )
-
-                # Consonant was already vocalized:
-                if key == self._last_vowel_key:
-                    # Same vowel pressed again
-                    # Check if double-press applies (e.g. KEY_A -> 4th form)
-                    # Note: for consonants, double e does NOT turn into 6th form
-                    # because the consonant base was already 6th form.
-                    if (
-                        self._vowel_count == 1
-                        and key in self._double_press
-                        and self._double_press[key] != 6
-                    ):
-                        upgraded = self._double_press[key]
-                        self._current_order = upgraded
-                        self._pending_char = self._current_family[upgraded - 1]
-                        self._vowel_count = 2
-                        return ComposeAction(
-                            commit_text=None,
-                            preedit_text=self._pending_char,
-                            restart_timer=True,
-                            consumed=True,
-                        )
-                    else:
-                        # 3rd vowel press (e.g. h+a+a+a) or 2nd e (h+e+e):
-                        # commit consonant, start pending standalone vowel
-                        commit = self._pending_char
-                        self._mode = ComposeMode.PENDING_VOWEL
-                        self._current_family = None
-                        self._current_order = vowel_order
-                        self._pending_char = self._get_standalone_char(vowel_order)
-                        self._last_vowel_key = key
-                        self._vowel_count = 1
-                        return ComposeAction(
-                            commit_text=commit,
-                            preedit_text=self._pending_char,
-                            restart_timer=True,
-                            consumed=True,
-                        )
-                else:
-                    # Different vowel pressed after vocalized consonant (e.g. h+a, then u)
-                    # commit consonant, start pending standalone vowel
-                    commit = self._pending_char
-                    self._mode = ComposeMode.PENDING_VOWEL
-                    self._current_family = None
-                    self._current_order = vowel_order
-                    self._pending_char = self._get_standalone_char(vowel_order)
-                    self._last_vowel_key = key
-                    self._vowel_count = 1
-                    return ComposeAction(
-                        commit_text=commit,
-                        preedit_text=self._pending_char,
-                        restart_timer=True,
-                        consumed=True,
-                    )
-
-            # Case 6c: In PENDING_VOWEL
-            if self._mode == ComposeMode.PENDING_VOWEL:
-                if key == self._last_vowel_key:
-                    if self._vowel_count == 1 and key in self._double_press:
-                        upgraded = self._double_press[key]
-                        self._current_order = upgraded
-                        self._pending_char = self._get_standalone_char(upgraded)
-                        self._vowel_count = 2
-                        return ComposeAction(
-                            commit_text=None,
-                            preedit_text=self._pending_char,
-                            restart_timer=True,
-                            consumed=True,
-                        )
-                    else:
-                        # 3rd press on standalone vowel (e.g. a+a+a or e+e+e):
-                        commit = self._pending_char
-                        self._current_order = vowel_order
-                        self._pending_char = self._get_standalone_char(vowel_order)
-                        self._last_vowel_key = key
-                        self._vowel_count = 1
-                        return ComposeAction(
-                            commit_text=commit,
-                            preedit_text=self._pending_char,
-                            restart_timer=True,
-                            consumed=True,
-                        )
-                else:
-                    # Different vowel pressed (e.g. a, then u):
-                    commit = self._pending_char
-                    self._current_order = vowel_order
-                    self._pending_char = self._get_standalone_char(vowel_order)
-                    self._last_vowel_key = key
-                    self._vowel_count = 1
-                    return ComposeAction(
-                        commit_text=commit,
-                        preedit_text=self._pending_char,
-                        restart_timer=True,
-                        consumed=True,
-                    )
-
-        # 7. Unmapped / Passthrough key (e.g. Space, unmapped letters, etc.)
-        if self._mode != ComposeMode.IDLE and self._pending_char is not None:
-            commit = self._pending_char
+        # 8. Unmapped / Passthrough key
+        if self._mode != ComposeMode.IDLE:
+            commit = self._finalize_pending_text()
             self._reset_state()
             return ComposeAction(
                 commit_text=commit,
@@ -430,10 +450,7 @@ class ComposeEngine:
         alt: bool | Any = False,
         meta: bool | Any = False,
     ) -> str | None:
-        """Backward-compatible resolve matching MappingEngine interface.
-
-        Returns mapped single character or 6th form if mapped, or None.
-        """
+        """Backward-compatible resolve matching MappingEngine interface."""
         if ctrl or alt or meta:
             return None
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
@@ -447,7 +464,9 @@ class ComposeEngine:
         if key in families:
             return families[key][5]
 
-        if not shift and key in self._vowels:
-            return self._get_standalone_char(self._vowels[key])
+        if not shift and key in self._seq_root.children:
+            node = self._seq_root.children[key]
+            if node.form is not None:
+                return self._get_standalone_char(node.form)
 
         return None

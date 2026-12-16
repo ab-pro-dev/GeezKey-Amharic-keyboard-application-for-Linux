@@ -25,6 +25,7 @@ from geezkey.core.compose_settings import (
     clamp_timeout,
     read_timeout_ms,
 )
+from geezkey.core.labialized import effective_chords
 from geezkey.core.layout_manager import layout_signature, needs_reload
 from geezkey.core.layout_v2 import validate_layout_v2
 from geezkey.core.mapping_engine import MappingEngine
@@ -100,6 +101,22 @@ def log(msg: str) -> None:
 def get_compose_timeout_ms(config_file: Path) -> int:
     """Read compose_timeout_ms from preferences in config.json, clamped to [200, 5000]."""
     return read_timeout_ms(config_file)
+
+
+def get_labialized_shortcuts_pref(config_file: Path) -> bool:
+    """Read labialized_shortcuts from preferences in config.json, default True."""
+    if not config_file.is_file():
+        return True
+    try:
+        with open(config_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                prefs = data.get("preferences", {})
+                if isinstance(prefs, dict):
+                    return bool(prefs.get("labialized_shortcuts", True))
+    except Exception:
+        pass
+    return True
 
 
 def decide_commit(
@@ -182,13 +199,16 @@ class GeezKeyEngine(IBus.Engine):
     config_manager: ConfigManager | None = None
     compose_engine: ComposeEngine | None = None
     mapping_engine: ComposeEngine | MappingEngine | None = None
+    layout_data: dict[str, Any] | None = None
     current_signature: tuple[str, int | None, int | None] | None = None
     _compose_timeout_ms: int = DEFAULT_COMPOSE_TIMEOUT_MS
+    _labialized_shortcuts: bool = True
 
     def __init__(self, config_dir: Path | None = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._timeout_source_id: int | None = None
         self._preedit_visible: bool = False
+        self.layout_data: dict[str, Any] | None = None
 
         if config_dir is not None:
             self.config_manager = ConfigManager(config_dir)
@@ -204,16 +224,23 @@ class GeezKeyEngine(IBus.Engine):
         self._compose_timeout_ms = timeout
         GeezKeyEngine._compose_timeout_ms = timeout
 
+        shortcuts_pref = get_labialized_shortcuts_pref(cm.config_file)
+        self._labialized_shortcuts = shortcuts_pref
+        GeezKeyEngine._labialized_shortcuts = shortcuts_pref
+
         if GeezKeyEngine.compose_engine is None or config_dir is not None:
             engine = init_mapping_engine(cm.config_dir)
             sig = layout_signature(cm)
+            l_data = getattr(engine, "layout", None)
             if config_dir is not None:
                 self.compose_engine = engine
                 self.mapping_engine = engine
+                self.layout_data = l_data
                 self.current_signature = sig
             else:
                 GeezKeyEngine.compose_engine = engine
                 GeezKeyEngine.mapping_engine = engine
+                GeezKeyEngine.layout_data = l_data
                 GeezKeyEngine.current_signature = sig
 
         log(f"[ENGINE INIT] object_path={self.get_object_path()}")
@@ -293,6 +320,17 @@ class GeezKeyEngine(IBus.Engine):
             cm.ensure_initialized()
             GeezKeyEngine.config_manager = cm
 
+        # Refresh preferences (timeout and labialized shortcuts) on focus / enable
+        try:
+            timeout = get_compose_timeout_ms(cm.config_file)
+            self._compose_timeout_ms = timeout
+            GeezKeyEngine._compose_timeout_ms = timeout
+            shortcuts_pref = get_labialized_shortcuts_pref(cm.config_file)
+            self._labialized_shortcuts = shortcuts_pref
+            GeezKeyEngine._labialized_shortcuts = shortcuts_pref
+        except Exception:
+            pass
+
         new_sig = layout_signature(cm)
         old_sig = getattr(self, "current_signature", None) or GeezKeyEngine.current_signature
 
@@ -311,16 +349,16 @@ class GeezKeyEngine(IBus.Engine):
 
         try:
             new_engine = init_mapping_engine(cm.config_dir)
-            timeout = get_compose_timeout_ms(cm.config_file)
-            self._compose_timeout_ms = timeout
-            GeezKeyEngine._compose_timeout_ms = timeout
+            l_data = getattr(new_engine, "layout", None)
             if getattr(self, "config_manager", None) is not None:
                 self.compose_engine = new_engine
                 self.mapping_engine = new_engine
+                self.layout_data = l_data
                 self.current_signature = new_sig
             else:
                 GeezKeyEngine.compose_engine = new_engine
                 GeezKeyEngine.mapping_engine = new_engine
+                GeezKeyEngine.layout_data = l_data
                 GeezKeyEngine.current_signature = new_sig
             log(
                 f"[LAYOUT RELOAD] Reloaded layout: old='{old_layout_name}' -> new='{new_layout_name}'"
@@ -402,6 +440,70 @@ class GeezKeyEngine(IBus.Engine):
 
         # Translate evdev keycode to KEY_X
         key_name = KEYCODE_TO_KEY.get(keycode)
+        if not key_name and keyval > 0:
+            val_name = IBus.keyval_name(keyval)
+            if val_name:
+                if len(val_name) == 1 and val_name.isascii() and val_name.isalpha():
+                    key_name = f"KEY_{val_name.upper()}"
+                elif val_name.upper().startswith("KEY_"):
+                    key_name = val_name.upper()
+
+        # Mask out Caps Lock (LOCK_MASK) and Num Lock (MOD2_MASK) bits first
+        clean_state = state & ~(
+            IBus.ModifierType.LOCK_MASK | IBus.ModifierType.MOD2_MASK
+        )
+
+        # Check labialized letter shortcuts (Ctrl+Shift+<key> / Ctrl+Shift+Alt+<key>)
+        shortcuts_enabled = getattr(self, "_labialized_shortcuts", True)
+        if shortcuts_enabled:
+            ctrl_held = bool(clean_state & IBus.ModifierType.CONTROL_MASK)
+            shift_held = bool(clean_state & IBus.ModifierType.SHIFT_MASK)
+            alt_held = bool(clean_state & IBus.ModifierType.MOD1_MASK)
+            super_meta_hyper = bool(
+                clean_state
+                & (
+                    getattr(IBus.ModifierType, "SUPER_MASK", 1 << 26)
+                    | getattr(IBus.ModifierType, "MOD4_MASK", 1 << 6)
+                    | getattr(IBus.ModifierType, "META_MASK", 1 << 28)
+                    | getattr(IBus.ModifierType, "HYPER_MASK", 1 << 27)
+                )
+            )
+
+            if ctrl_held and shift_held and not super_meta_hyper:
+                if not key_name:
+                    if getattr(engine, "has_pending", False):
+                        action = engine.commit_pending()
+                        self._apply_action(action)
+                    return False
+
+                prefix = "ctrl+shift+alt+" if alt_held else "ctrl+shift+"
+                chord = f"{prefix}{key_name}"
+                layout = (
+                    getattr(engine, "layout", None)
+                    or getattr(self, "layout_data", None)
+                    or GeezKeyEngine.layout_data
+                )
+                chords_table = effective_chords(layout)
+                if chord in chords_table:
+                    # First finish any pending consonant exactly as wait-time timeout does
+                    if getattr(engine, "has_pending", False):
+                        action = engine.on_timeout()
+                        self._apply_action(action)
+                    self._cancel_timer()
+                    # Commit the value and consume the event
+                    val = chords_table[chord]
+                    try:
+                        self.commit_text(IBus.Text.new_from_string(val))
+                    except Exception:
+                        pass
+                    return True
+                else:
+                    # Chord not in table: do NOT consume event (pass it through unchanged)
+                    if getattr(engine, "has_pending", False):
+                        action = engine.commit_pending()
+                        self._apply_action(action)
+                    return False
+
         if not key_name:
             if getattr(engine, "has_pending", False):
                 action = engine.commit_pending()
@@ -409,11 +511,12 @@ class GeezKeyEngine(IBus.Engine):
             return False
 
         # Decode modifier masks
-        shift = bool(state & IBus.ModifierType.SHIFT_MASK)
-        ctrl = bool(state & IBus.ModifierType.CONTROL_MASK)
-        alt = bool(state & IBus.ModifierType.MOD1_MASK)
+        shift = bool(clean_state & IBus.ModifierType.SHIFT_MASK)
+        ctrl = bool(clean_state & IBus.ModifierType.CONTROL_MASK)
+        alt = bool(clean_state & IBus.ModifierType.MOD1_MASK)
         meta = bool(
-            state & (IBus.ModifierType.SUPER_MASK | IBus.ModifierType.MOD4_MASK)
+            clean_state
+            & (IBus.ModifierType.SUPER_MASK | IBus.ModifierType.MOD4_MASK)
         )
 
         if hasattr(engine, "process_key"):

@@ -5,10 +5,10 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 ## Features
 
 - **IBus Input Engine**: System-wide input method (`geezkey`) integrating with the desktop's standard input source selector.
-- **Natural Vowel Typing**: Intuitive Amharic typing combining consonant keys with vowel keys (`a`, `u`, `i`, `e`, `o`) within a configurable wait time. Includes standalone vowels, single-form tuning, and Ethiopic punctuation.
-- **Key Assignments Editor**: Visual keyboard layout editor for base and shift layers with 7-form family buttons, letter picker with search by sound, direct character entry, and duplicate-family warnings.
-- **Hot-Reloading**: Automatically picks up layout edits, wait time adjustments, and active layout switches when focusing any input field, without restarting the engine process.
-- **Desktop Application**: GTK 4 / Libadwaita interface with live input mode detection, compose wait time number box, light/dark theme preference, and startup configuration.
+- **Natural Vowel & Consonant Sequences**: Intuitive Amharic typing combining consonant keys (including digraphs/trigraphs such as `ch` → ቸ and `ts` → ፀ, plus a configurable break key `'`) with customizable 1–3 key vowel sequences (default: `e`, `u`, `i`, `a`, `ee`, `o`) within a configurable wait time.
+- **Customizable Labialized Letter Shortcuts**: Type 25 labialized characters (`ኋ`, `ሏ`, `ሟ`, `ጓ`, etc.) with `Ctrl+Shift+<key>` (or `Ctrl+Shift+Alt+<key>`) and customize them on the Shortcuts page.
+- **Key Assignments Editor**: Visual keyboard layout editor for Normal and Shift layers with 7-form family tiles, letter picker with search by sound, Vowel keys sequence editor, Consonant sequences editor, sticky bottom Save bar (`Ctrl+S`), and duplicate-family warnings.
+- **Desktop Application**: Responsive GTK 4 / Libadwaita interface (360 px to 1400+ px) with system light/dark theme tracking, Home Quick guide and Try it box, layout creation/import/export/delete, compose wait time number box, and startup configuration.
 - **Privacy & Security First**: Direct local composition, no network access, zero keystroke logging by default (debug logging strictly optional and off by default), the engine log file is readable only by the user (mode 0600), and the log directory is created private (mode 0700) when the engine creates it.
 
 ## Quick Install
@@ -16,7 +16,7 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 Download the Debian package (`.deb`) from the releases page and install it using `apt`:
 
 ```bash
-sudo apt install ./geezkey_1.1.0~rc1-1_all.deb
+sudo apt install ./geezkey_1.2.0~rc1-1_all.deb
 ```
 
 For detailed setup and upgrade instructions, see the [Installation Guide](docs/installation.md).
@@ -26,10 +26,10 @@ For detailed setup and upgrade instructions, see the [Installation Guide](docs/i
 1. **Activate the engine**: After installation, run `ibus restart` (or log out and back in).
 2. **Add input source**: Open **Settings > Keyboard**, select **Add Input Source**, search for **Amharic**, and choose **GeezKey (Amharic)**.
 3. **Switch and type**: Switch to GeezKey using your desktop's input switcher (e.g., `Super+Space`) and begin typing:
-   - Type `h` then `a` to produce `ሀ`, `h` then `u` to produce `ሁ`, `h` then `i` to produce `ሂ`.
-   - Type `h` then `a` then `a` (double `a`) to produce `ሃ`.
-   - Type `h` then `e` to produce `ሄ`, `h` alone (or wait for timeout) to produce `ህ`, and `h` then `o` to produce `ሆ`.
-   - To type the word "salaam" (`ሰላም`), type `s` + `a` (`ሰ`), `l` + `a` + `a` (`ላ`), and `m` alone (`ም`).
+   - Type `h` then `e` to produce `ሀ`, `h` then `u` to produce `ሁ`, `h` then `i` to produce `ሂ`.
+   - Type `h` then `a` to produce `ሃ`.
+   - Type `h` then `e` then `e` (double `e`) to produce `ሄ`, `h` alone (or wait for timeout) to produce `ህ`, and `h` then `o` to produce `ሆ`.
+   - To type the word "selam" (`ሰላም`), type `s` + `e` (`ሰ`), `l` + `a` (`ላ`), and `m` alone (`ም`).
 4. **Manage layouts & preferences**: Open the **GeezKey** application from your application menu or terminal (`geezkey`) to customize key assignments, adjust wait time, or import layouts.
 
 ## Tested Environments
@@ -52,13 +52,10 @@ The following environments have **not** been tested:
 
 ## Known Limitations
 
-- **Labialized letters**: Typing for the labialized "w" letters (for example ጓ ቋ ኳ ሏ ሟ ሷ ቧ) is not implemented yet (the layout file format already has room for the "w" series).
-- **Fixed vowel keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be edited in the UI.
-- **No application icon**: The application does not yet bundle custom icon artwork and uses generic system/settings icons.
+- **IBus only**: GeezKey requires the IBus input method framework (Fcitx5 is not supported).
 - **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
 - **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Shortcuts page**: The Shortcuts page configures GNOME's desktop-wide input switching shortcut (`org.gnome.desktop.wm.keybindings switch-input-source`). It only works on GNOME and has no effect on other desktop environments.
-- **No layout deletion in GUI**: The application does not currently have a "Delete Layout" button. To remove a layout, delete its JSON file manually from `~/.config/geezkey/layouts/`.
+- **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (for example `Super+Space` or the top-bar language indicator on GNOME/Ubuntu). The Shortcuts page links to your system keyboard settings and manages GeezKey's customizable letter shortcuts (`Ctrl+Shift+<key>` / `Ctrl+Shift+Alt+<key>`).
 - **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts.
 
 ## Documentation

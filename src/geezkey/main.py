@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 import sys
 from typing import Any, Sequence
 
@@ -16,7 +17,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from geezkey.app.window import GeezKeyWindow
 
@@ -63,6 +64,32 @@ class GeezKeyApplication(BaseApp):
             Adw.Application.do_startup(self)
         else:
             Gtk.Application.do_startup(self)
+
+        try:
+            display = Gdk.Display.get_default()
+            if display is not None:
+                theme = Gtk.IconTheme.get_for_display(display)
+                icons_dir = Path(__file__).resolve().parent / "data" / "icons"
+                if icons_dir.is_dir():
+                    theme.add_search_path(str(icons_dir))
+
+                css_file = Path(__file__).resolve().parent / "app" / "style.css"
+                if css_file.is_file():
+                    provider = Gtk.CssProvider()
+                    provider.load_from_path(str(css_file))
+                    Gtk.StyleContext.add_provider_for_display(
+                        display,
+                        provider,
+                        Gtk.STYLE_PROVIDER_PRIORITY_USER,
+                    )
+        except Exception:
+            pass
+
+        GLib.set_application_name("GeezKey")
+        try:
+            Gtk.Window.set_default_icon_name(APP_ID)
+        except Exception:
+            pass
 
         try:
             from geezkey.core.config_manager import ConfigManager

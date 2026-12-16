@@ -1,254 +1,187 @@
-"""Unit tests for Shortcuts page logic and backup management."""
+"""Unit tests for Shortcuts page logic, legacy backup restore, and system-write removal."""
 
-from pathlib import Path
+from __future__ import annotations
+
 import json
+from pathlib import Path
+import re
+
+import pytest
 
 from geezkey.app.shortcuts_page import (
-    apply_shortcut,
-    can_apply_shortcut,
-    clear_shortcut_backup,
-    format_confirmation_message,
-    load_shortcut_backup,
-    restore_shortcut_default,
-    save_shortcut_backup,
+    SWITCHING_HELP_TEXT,
+    SWITCHING_HELP_TITLE,
+    detect_keyboard_settings_command,
+    has_nonempty_shortcuts_backup,
+    open_keyboard_settings,
+    restore_legacy_shortcuts_backup,
 )
 from geezkey.core.config_manager import ConfigManager
-from geezkey.services import shortcut_service
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_format_confirmation_message_no_conflicts():
-    msg = format_confirmation_message(
-        schema="org.gnome.desktop.wm.keybindings",
-        key="switch-input-source",
-        proposed_value="['<Control>space']",
-        conflicts=[],
+def test_detect_keyboard_settings_command():
+    def fake_which_all(cmd: str) -> str | None:
+        return f"/usr/bin/{cmd}"
+
+    assert detect_keyboard_settings_command("ubuntu:GNOME", fake_which_all) == [
+        "gnome-control-center",
+        "keyboard",
+    ]
+    assert detect_keyboard_settings_command("GNOME", fake_which_all) == [
+        "gnome-control-center",
+        "keyboard",
+    ]
+    assert detect_keyboard_settings_command("X-Cinnamon", fake_which_all) == [
+        "cinnamon-settings",
+        "keyboard",
+    ]
+    assert detect_keyboard_settings_command("XFCE", fake_which_all) == [
+        "xfce4-keyboard-settings"
+    ]
+    assert detect_keyboard_settings_command("KDE", fake_which_all) is None
+    assert detect_keyboard_settings_command("GNOME", lambda _c: None) is None
+
+
+def test_open_keyboard_settings_handles_missing_safely():
+    ok, msg = open_keyboard_settings(["nonexistent-geezkey-settings-tool-xyz"])
+    assert ok is False
+    assert "Could not open keyboard settings" in msg
+
+    ok_none, _ = open_keyboard_settings([])
+    assert ok_none is False
+
+
+def test_has_nonempty_shortcuts_backup(tmp_path: Path):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+
+    # Absent
+    assert has_nonempty_shortcuts_backup(cm) is False
+
+    # Present and empty {}
+    cm.config_file.write_text(
+        json.dumps({"current_layout": "vowel", "shortcuts_backup": {}}),
+        encoding="utf-8",
     )
-    assert "org.gnome.desktop.wm.keybindings switch-input-source" in msg
-    assert "['<Control>space']" in msg
-    assert "No known shortcut conflicts detected" in msg
-    assert "Would you like to apply this shortcut?" in msg
+    assert has_nonempty_shortcuts_backup(cm) is False
 
-
-def test_format_confirmation_message_with_conflicts():
-    conflicts = ["Conflicts with IBus hotkey trigger: Control+space"]
-    msg = format_confirmation_message(
-        schema="org.gnome.desktop.wm.keybindings",
-        key="switch-input-source",
-        proposed_value="['<Control>space']",
-        conflicts=conflicts,
+    # Present and non-empty
+    cm.config_file.write_text(
+        json.dumps(
+            {
+                "current_layout": "vowel",
+                "shortcuts_backup": {
+                    "org.gnome.desktop.wm.keybindings switch-input-source": "['<Super>space']"
+                },
+            }
+        ),
+        encoding="utf-8",
     )
-    assert "⚠️ Potential Conflicts Detected:" in msg
-    assert "Conflicts with IBus hotkey trigger: Control+space" in msg
-    assert "interfere with existing shortcut triggers" in msg
+    assert has_nonempty_shortcuts_backup(cm) is True
 
 
-def test_can_apply_shortcut_empty():
-    assert can_apply_shortcut("", ["<Super>space"]) is False
-    assert can_apply_shortcut("   ", ["<Super>space"]) is False
-
-
-def test_can_apply_shortcut_already_bound():
-    current = ["<Control>space", "<Super>space"]
-    assert can_apply_shortcut("<Control>space", current) is False
-    assert can_apply_shortcut(" <Control>space ", current) is False
-    assert can_apply_shortcut("<control>space", current) is False
-
-
-def test_can_apply_shortcut_new_value():
-    current = ["<Super>space"]
-    assert can_apply_shortcut("<Control>space", current) is True
-    assert can_apply_shortcut("<Alt>Shift_L", current) is True
-
-
-def test_save_and_load_shortcut_backup(tmp_path: Path):
+def test_restore_legacy_shortcuts_backup_clears_key(tmp_path: Path):
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
+    cm.config_file.write_text(
+        json.dumps(
+            {
+                "current_layout": "vowel",
+                "shortcuts_backup": {
+                    "org.gnome.desktop.wm.keybindings switch-input-source": "['<Super>space']"
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
-    schema = "org.gnome.desktop.wm.keybindings"
-    key = "switch-input-source"
-    original_val = "['<Super>space']"
+    calls: list[tuple[str, str, str]] = []
 
-    # Initially None
-    assert load_shortcut_backup(cm, schema, key) is None
+    def fake_restore(schema: str, key: str, raw: str) -> tuple[bool, str]:
+        calls.append((schema, key, raw))
+        return True, "ok"
 
-    # Save backup
-    save_shortcut_backup(cm, schema, key, original_val)
-
-    # Load backup
-    loaded = load_shortcut_backup(cm, schema, key)
-    assert loaded == original_val
-
-    # Verify config.json preserved other content
-    with open(cm.config_file, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    assert data.get("current_layout") == "default"
-    assert data["shortcuts_backup"][f"{schema} {key}"] == original_val
-
-
-def test_load_shortcut_backup_missing_file(tmp_path: Path):
-    cm = ConfigManager(tmp_path / "nonexistent")
-    assert load_shortcut_backup(cm, "schema", "key") is None
-
-
-def test_load_shortcut_backup_corrupted_file(tmp_path: Path):
-    cm = ConfigManager(tmp_path)
-    cm.ensure_initialized()
-    cm.config_file.write_text("{bad json: 123", encoding="utf-8")
-
-    assert load_shortcut_backup(cm, "schema", "key") is None
-
-
-def test_save_shortcut_backup_multiple_keys(tmp_path: Path):
-    cm = ConfigManager(tmp_path)
-    cm.ensure_initialized()
-
-    save_shortcut_backup(cm, "schema1", "key1", "val1")
-    save_shortcut_backup(cm, "schema2", "key2", "val2")
-
-    assert load_shortcut_backup(cm, "schema1", "key1") == "val1"
-    assert load_shortcut_backup(cm, "schema2", "key2") == "val2"
-
-
-def test_clear_shortcut_backup(tmp_path: Path):
-    cm = ConfigManager(tmp_path)
-    cm.ensure_initialized()
-
-    schema = "org.gnome.desktop.wm.keybindings"
-    key = "switch-input-source"
-    save_shortcut_backup(cm, schema, key, "@as []")
-    assert load_shortcut_backup(cm, schema, key) == "@as []"
-
-    clear_shortcut_backup(cm, schema, key)
-    assert load_shortcut_backup(cm, schema, key) is None
-
-
-def test_apply_shortcut_writes_canonical_form(tmp_path: Path, monkeypatch):
-    """Applying 'Ctrl+Space' must write canonical \"['<Control>space']\", never display labels."""
-    cm = ConfigManager(tmp_path)
-    cm.ensure_initialized()
-
-    calls = []
-
-    def fake_runner(args):
-        calls.append(args)
-        if args[0] == "get":
-            return 0, "@as []", ""
-        if args[0] == "set":
-            return 0, "", ""
-        return 1, "", "unknown"
-
-    monkeypatch.setattr(shortcut_service, "_gsettings_runner", fake_runner)
-
-    # User types display style "Ctrl+Space"
-    ok, canonical = apply_shortcut(cm, "Ctrl+Space")
+    ok, _msg = restore_legacy_shortcuts_backup(cm, restore_fn=fake_restore)
     assert ok is True
-    assert canonical == "<Control>space"
-
-    set_calls = [c for c in calls if c[0] == "set"]
-    assert len(set_calls) == 1
-    # Check that value passed to gsettings set is ['<Control>space'], NOT ['Ctrl+Space']
-    assert set_calls[0] == [
-        "set",
-        "org.gnome.desktop.wm.keybindings",
-        "switch-input-source",
-        "['<Control>space']",
+    assert calls == [
+        ("org.gnome.desktop.wm.keybindings", "switch-input-source", "['<Super>space']")
     ]
 
+    data = json.loads(cm.config_file.read_text(encoding="utf-8"))
+    assert "shortcuts_backup" not in data
+    assert has_nonempty_shortcuts_backup(cm) is False
 
-def test_first_apply_stores_original_empty_list_and_second_preserves_it(
-    tmp_path: Path, monkeypatch
-):
-    """First apply preserves original (even empty list @as []); subsequent applies do not overwrite."""
+
+def test_shortcuts_page_removed_sections():
+    """ShortcutsPage source and UI must not contain the removed input-switching config texts."""
+    src = (REPO_ROOT / "src" / "geezkey" / "app" / "shortcuts_page.py").read_text(
+        encoding="utf-8"
+    )
+    removed_texts = [
+        "Current System Bindings",
+        "GNOME Switch Input Source",
+        "IBus Hotkey Triggers",
+        "Configure Input Switching Shortcut",
+        "Proposed Shortcut",
+        "Conflict Status",
+        "Apply Shortcut",
+    ]
+    for txt in removed_texts:
+        assert txt not in src, f"Removed text {txt!r} still found in shortcuts_page.py"
+
+    assert SWITCHING_HELP_TITLE == "Switching between English and Amharic"
+    assert "Super+Space" in SWITCHING_HELP_TEXT
+
+
+def test_no_system_switching_shortcut_writes_in_src():
+    """Fail if src/ writes the switching shortcut via gsettings/dconf set or IBus hotkey writes."""
+    src_dir = REPO_ROOT / "src"
+    bad_patterns = [
+        re.compile(r"""["']gsettings["'].*["']set["']"""),
+        re.compile(r"""gsettings\s+set\s+.*switch-input-source"""),
+        re.compile(r"""dconf\s+write\s+.*switch-input-source"""),
+        re.compile(r"""["']dconf["'].*["']write["']"""),
+        re.compile(r"""org\.freedesktop\.ibus\.general\.hotkey.*set"""),
+    ]
+    for py_file in src_dir.rglob("*.py"):
+        content = py_file.read_text(encoding="utf-8")
+        for pat in bad_patterns:
+            assert not pat.search(content), (
+                f"Forbidden switching-shortcut write pattern {pat.pattern!r} in {py_file}"
+            )
+
+
+def test_restore_legacy_button_visibility_in_ui(tmp_path: Path):
+    """'Restore my previous system shortcuts' button appears ONLY when shortcuts_backup is non-empty."""
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    from geezkey.app.shortcuts_page import ShortcutsPage
+
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
 
-    gsettings_store = {
-        ("org.gnome.desktop.wm.keybindings", "switch-input-source"): "@as []",
-    }
+    # Case 1: empty shortcuts_backup
+    cm.config_file.write_text(
+        json.dumps({"current_layout": "default", "shortcuts_backup": {}}),
+        encoding="utf-8",
+    )
+    page_empty = ShortcutsPage(cm)
+    assert page_empty.btn_restore_legacy.get_visible() is False
 
-    def fake_runner(args):
-        cmd = args[0]
-        schema, key = args[1], args[2]
-        if cmd == "get":
-            val = gsettings_store.get((schema, key), "")
-            return 0, val, ""
-        if cmd == "set":
-            gsettings_store[(schema, key)] = args[3]
-            return 0, "", ""
-        return 1, "", "unknown"
-
-    monkeypatch.setattr(shortcut_service, "_gsettings_runner", fake_runner)
-
-    schema = "org.gnome.desktop.wm.keybindings"
-    key = "switch-input-source"
-
-    # First apply
-    ok1, _ = apply_shortcut(cm, "Ctrl+Space")
-    assert ok1 is True
-    assert gsettings_store[(schema, key)] == "['<Control>space']"
-    assert load_shortcut_backup(cm, schema, key) == "@as []"
-
-    # Second apply with a different shortcut
-    ok2, _ = apply_shortcut(cm, "<Control><Alt>space")
-    assert ok2 is True
-    assert gsettings_store[(schema, key)] == "['<Control><Alt>space']"
-    # Backup MUST still be the original @as [], NOT ['<Control>space']
-    assert load_shortcut_backup(cm, schema, key) == "@as []"
-
-
-def test_restore_default_restores_empty_list_and_clears_backup(
-    tmp_path: Path, monkeypatch
-):
-    """Restore Default restores exactly the backed up empty list and clears the backup."""
-    cm = ConfigManager(tmp_path)
-    cm.ensure_initialized()
-
-    schema = "org.gnome.desktop.wm.keybindings"
-    key = "switch-input-source"
-    save_shortcut_backup(cm, schema, key, "@as []")
-
-    gsettings_store = {
-        (schema, key): "['<Control>space']",
-    }
-
-    def fake_runner(args):
-        cmd = args[0]
-        s, k = args[1], args[2]
-        if cmd == "get":
-            return 0, gsettings_store.get((s, k), ""), ""
-        if cmd == "set":
-            gsettings_store[(s, k)] = args[3]
-            return 0, "", ""
-        return 1, "", "unknown"
-
-    monkeypatch.setattr(shortcut_service, "_gsettings_runner", fake_runner)
-
-    ok, msg = restore_shortcut_default(cm, schema, key)
-    assert ok is True
-    assert "Restored" in msg
-    assert gsettings_store[(schema, key)] == "@as []"
-    assert load_shortcut_backup(cm, schema, key) is None
-
-
-def test_restore_with_no_backup_changes_nothing(tmp_path: Path, monkeypatch):
-    """When no backup exists, restore does nothing and never calls gsettings set/reset."""
-    cm = ConfigManager(tmp_path)
-    cm.ensure_initialized()
-
-    schema = "org.gnome.desktop.wm.keybindings"
-    key = "switch-input-source"
-
-    set_called = []
-
-    def fake_runner(args):
-        if args[0] == "set":
-            set_called.append(args)
-        return 0, "@as []", ""
-
-    monkeypatch.setattr(shortcut_service, "_gsettings_runner", fake_runner)
-
-    ok, msg = restore_shortcut_default(cm, schema, key)
-    assert ok is False
-    assert msg == "Nothing to restore"
-    assert len(set_called) == 0
-
+    # Case 2: non-empty shortcuts_backup
+    cm.config_file.write_text(
+        json.dumps(
+            {
+                "current_layout": "default",
+                "shortcuts_backup": {
+                    "org.gnome.desktop.wm.keybindings switch-input-source": "['<Super>space']"
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    page_nonempty = ShortcutsPage(cm)
+    assert page_nonempty.btn_restore_legacy.get_visible() is True

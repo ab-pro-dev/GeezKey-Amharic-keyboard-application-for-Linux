@@ -17,15 +17,19 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, Gtk, Pango
 
+from geezkey.core.compose_settings import read_timeout_ms
 from geezkey.core.config_manager import ConfigManager
+from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
 from geezkey.core.layout_manager import (
     create_layout,
+    delete_layout,
     export_layout,
     get_active_layout,
     import_layout,
     install_bundled_v2_layout,
+    is_builtin_layout,
     restore_default_layout,
     set_active_layout,
 )
@@ -162,6 +166,12 @@ def get_home_page_data(
 
     engine_registered = check_ibus_engine_registered(ibus_output)
 
+    # Read wait time preference (default 1500 ms)
+    wait_time_ms = read_timeout_ms(config_manager.config_file)
+
+    active_layout_data, _ = config_manager.load_layout(active_key)
+    quick_guide_items = get_quick_guide_data(active_layout_data)
+
     return {
         "input_mode": input_mode,
         "active_layout_key": active_key,
@@ -171,7 +181,98 @@ def get_home_page_data(
         "component_path": found_comp,
         "component_status_text": comp_status_text,
         "engine_registered": engine_registered,
+        "wait_time_ms": wait_time_ms,
+        "quick_guide_items": quick_guide_items,
     }
+
+
+def get_quick_guide_data(layout_data: dict[str, Any] | None) -> list[tuple[str, str]] | None:
+    """Extract (combination_key_string, ethiopic_char) pairs for KEY_H from layout.
+
+    Pure function: reads KEY_H forms 1 to 7 from layers.base and combinations from
+    vowels and double_press tables. Returns None if KEY_H has no family.
+    """
+    if not isinstance(layout_data, dict):
+        return None
+
+    layers = layout_data.get("layers", {})
+    if not isinstance(layers, dict):
+        return None
+
+    base_layer = layers.get("base", {})
+    if not isinstance(base_layer, dict):
+        return None
+
+    h_family = base_layer.get("KEY_H")
+    if not isinstance(h_family, list) or len(h_family) < 7:
+        return None
+
+    seqs = get_vowel_sequences(layout_data)
+
+    c_key = "h"
+    items: list[tuple[str, str]] = []
+    for form_num in (1, 2, 3, 4, 5, 6, 7):
+        char = str(h_family[form_num - 1])
+        if form_num == 6:
+            items.append((c_key, char))
+        elif form_num in seqs:
+            parts = [c_key] + [key_to_typing_char(k) for k in seqs[form_num]]
+            items.append(("+".join(parts), char))
+
+    return items
+
+
+def get_try_it_hint(layout_data: dict[str, Any] | None) -> str:
+    """Return the Try it hint text derived from the layout's vowel table."""
+    items = get_quick_guide_data(layout_data)
+    if items:
+        combo, char = items[0]
+        combo_fmt = combo.replace("+", " + ")
+        return f"Switch to GeezKey input and type here (e.g. {combo_fmt} = {char})."
+    return "Switch to GeezKey input and type here."
+
+
+def format_quick_guide_text(items: list[tuple[str, str]] | None) -> str:
+    """Format quick guide pairs as a single string: 'h+a = ሀ, h+u = ሁ, ...'"""
+    if not items:
+        return ""
+    return ", ".join(f"{combo} = {char}" for combo, char in items)
+
+
+def is_ethiopic_text(text: str) -> bool:
+    """Check if string contains any Ethiopic characters (U+1200..U+137F)."""
+    return any(0x1200 <= ord(c) <= 0x137F for c in text)
+
+
+def _create_status_card(title: str, value: str, desc: str) -> tuple[Gtk.Box, Gtk.Label, Gtk.Label]:
+    """Create a styled status card widget with title, large value, and description."""
+    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    card.add_css_class("status-card")
+    card.set_hexpand(True)
+
+    t_lbl = Gtk.Label(label=title, halign=Gtk.Align.START)
+    t_lbl.add_css_class("status-card-title")
+    t_lbl.set_wrap(True)
+    card.append(t_lbl)
+
+    v_lbl = Gtk.Label(label=value, halign=Gtk.Align.START)
+    v_lbl.add_css_class("status-card-value")
+    v_lbl.set_wrap(True)
+    v_lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if is_ethiopic_text(value):
+        v_lbl.add_css_class("ethiopic")
+    card.append(v_lbl)
+
+    d_lbl = Gtk.Label(label=desc, halign=Gtk.Align.START)
+    d_lbl.add_css_class("status-card-desc")
+    d_lbl.set_wrap(True)
+    d_lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if is_ethiopic_text(desc):
+        d_lbl.add_css_class("ethiopic")
+    card.append(d_lbl)
+
+    return card, v_lbl, d_lbl
+
 
 
 if HAS_ADW:
@@ -213,8 +314,11 @@ if HAS_ADW:
                 )
 
         def _on_mru_sources_changed(self, settings: Any, key: str) -> None:
+            mode_text = get_current_mode_label(self._settings)
+            if hasattr(self, "card_mode_val"):
+                self.card_mode_val.set_text(mode_text)
             if hasattr(self, "mode_row"):
-                self.mode_row.set_subtitle(get_current_mode_label(self._settings))
+                self.mode_row.set_subtitle(mode_text)
 
         def cleanup(self) -> None:
             """Disconnect settings signal listener if connected."""
@@ -230,34 +334,122 @@ if HAS_ADW:
                 ibus_output=self.ibus_output,
             )
 
-            # 1. Status Group
-            status_group = Adw.PreferencesGroup(title="Status")
+            # 1. Status Cards Grid
+            status_group = Adw.PreferencesGroup(title="Status Overview")
 
-            # Input Mode row
             mode_text = get_current_mode_label(self._settings)
-            self.mode_row = Adw.ActionRow(
-                title="Input Mode",
-                subtitle=mode_text,
-            )
-            status_group.add(self.mode_row)
-
-            # Active Layout row
+            self.mode_row = Adw.ActionRow(title="Input Mode", subtitle=mode_text)
             self.active_row = Adw.ActionRow(
-                title="Active Layout",
-                subtitle=data["active_layout_key"],
+                title="Active Layout", subtitle=data["active_layout_key"]
             )
-            status_group.add(self.active_row)
 
+            self.status_flowbox = Gtk.FlowBox()
+            self.status_flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.status_flowbox.set_max_children_per_line(2)
+            self.status_flowbox.set_min_children_per_line(1)
+            self.status_flowbox.set_column_spacing(12)
+            self.status_flowbox.set_row_spacing(12)
+            self.status_flowbox.set_homogeneous(True)
+            self.status_flowbox.set_hexpand(True)
+
+            # Card 1: Input Mode
+            card_mode, self.card_mode_val, _ = _create_status_card(
+                "Input Mode",
+                mode_text,
+                "Current desktop input source",
+            )
+            self.status_flowbox.append(card_mode)
+
+            # Card 2: Active Layout
+            card_layout, self.card_layout_val, _ = _create_status_card(
+                "Active Layout",
+                data["active_layout_key"],
+                data["active_layout_name"],
+            )
+            self.status_flowbox.append(card_layout)
+
+            # Card 3: Engine Status
+            eng_val = (
+                "Registered"
+                if data["engine_registered"]
+                else ("Installed" if data["component_installed"] else "Not Registered")
+            )
+            eng_desc = (
+                "Registered in ibus list-engine"
+                if data["engine_registered"]
+                else data["component_status_text"]
+            )
+            card_eng, self.card_eng_val, _ = _create_status_card(
+                "Engine Status",
+                eng_val,
+                eng_desc,
+            )
+            self.status_flowbox.append(card_eng)
+
+            # Card 4: Wait Time
+            card_wait, self.card_wait_val, _ = _create_status_card(
+                "Wait Time",
+                f"{data.get('wait_time_ms', 1500)} ms",
+                "Vowel timeout (in Preferences)",
+            )
+            self.status_flowbox.append(card_wait)
+
+            status_group.add(self.status_flowbox)
             self.add(status_group)
 
-            # 2. Available Layouts Group
+            # 2. Quick Guide Group
+            self.quick_guide_group = Adw.PreferencesGroup(title="Quick guide")
+            self.quick_guide_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.quick_guide_card.add_css_class("quick-guide-card")
+
+            self.quick_guide_content_box = Gtk.FlowBox()
+            self.quick_guide_content_box.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.quick_guide_content_box.set_column_spacing(16)
+            self.quick_guide_content_box.set_row_spacing(8)
+            self.quick_guide_content_box.set_max_children_per_line(7)
+            self.quick_guide_content_box.set_min_children_per_line(1)
+
+            self.quick_guide_card.append(self.quick_guide_content_box)
+            self.quick_guide_group.add(self.quick_guide_card)
+            self.add(self.quick_guide_group)
+
+            # 3. Try It Group
+            self.try_it_group = Adw.PreferencesGroup(
+                title="Try it",
+                description="Switch to GeezKey input and type here.",
+            )
+            btn_clear = Gtk.Button(label="Clear")
+            btn_clear.connect("clicked", self._on_try_it_clear_clicked)
+            self.try_it_group.set_header_suffix(btn_clear)
+
+            scrolled_try_it = Gtk.ScrolledWindow()
+            scrolled_try_it.set_min_content_height(96)
+            scrolled_try_it.set_hexpand(True)
+            self.try_it_view = Gtk.TextView()
+            self.try_it_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.try_it_view.add_css_class("ethiopic")
+            self.try_it_view.add_css_class("try-it-view")
+            self.try_it_buffer = self.try_it_view.get_buffer()
+            scrolled_try_it.set_child(self.try_it_view)
+            self.try_it_group.add(scrolled_try_it)
+            self.add(self.try_it_group)
+
+            self._update_quick_guide()
+
+            # 4. Available Layouts Group
             self.layouts_group = Adw.PreferencesGroup(
                 title="Available Layouts",
                 description="Layouts installed in configuration directory",
             )
 
             # Group action buttons
-            header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            self.header_btn_box = Gtk.FlowBox()
+            self.header_btn_box.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.header_btn_box.set_column_spacing(6)
+            self.header_btn_box.set_row_spacing(6)
+            self.header_btn_box.set_max_children_per_line(3)
+            self.header_btn_box.set_min_children_per_line(1)
+
             btn_new = Gtk.Button(label="New...")
             btn_new.connect("clicked", lambda _: self._on_new_layout_clicked())
             btn_import = Gtk.Button(label="Import...")
@@ -265,10 +457,16 @@ if HAS_ADW:
             btn_restore = Gtk.Button(label="Restore Default")
             btn_restore.connect("clicked", lambda _: self._on_restore_default_clicked())
 
-            header_box.append(btn_new)
-            header_box.append(btn_import)
-            header_box.append(btn_restore)
-            self.layouts_group.set_header_suffix(header_box)
+            self.header_btn_box.append(btn_new)
+            self.header_btn_box.append(btn_import)
+            self.header_btn_box.append(btn_restore)
+
+            self.narrow_btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            self.narrow_btn_row.set_margin_bottom(8)
+            self.narrow_btn_row.set_visible(False)
+            self.layouts_group.add(self.narrow_btn_row)
+
+            self.layouts_group.set_header_suffix(self.header_btn_box)
 
             # Status message row for layout actions
             self.status_row = Adw.ActionRow(title="", visible=False)
@@ -302,6 +500,24 @@ if HAS_ADW:
             ibus_group.add(eng_row)
             self.add(ibus_group)
 
+        def set_narrow_mode(self, is_narrow: bool) -> None:
+            """Adjust layout elements for narrow (< 640px) vs wide display."""
+            if hasattr(self, "status_flowbox"):
+                self.status_flowbox.set_max_children_per_line(1 if is_narrow else 2)
+
+            if hasattr(self, "layouts_group") and hasattr(self, "header_btn_box") and hasattr(self, "narrow_btn_row"):
+                if is_narrow:
+                    if self.layouts_group.get_header_suffix() == self.header_btn_box:
+                        self.layouts_group.set_header_suffix(None)
+                    if self.header_btn_box.get_parent() != self.narrow_btn_row:
+                        self.narrow_btn_row.append(self.header_btn_box)
+                    self.narrow_btn_row.set_visible(True)
+                else:
+                    if self.header_btn_box.get_parent() == self.narrow_btn_row:
+                        self.narrow_btn_row.remove(self.header_btn_box)
+                    self.layouts_group.set_header_suffix(self.header_btn_box)
+                    self.narrow_btn_row.set_visible(False)
+
         def _rebuild_layout_rows(self, layouts: Sequence[str], active_key: str) -> None:
             for row in self._layout_rows:
                 self.layouts_group.remove(row)
@@ -313,6 +529,8 @@ if HAS_ADW:
                     layout_name = model["name"]
                     is_active = model["is_active"]
                     row = Adw.ActionRow(title=layout_name)
+                    if is_ethiopic_text(layout_name):
+                        row.add_css_class("ethiopic")
 
                     if is_active:
                         badge = Gtk.Label(label="Active")
@@ -334,6 +552,27 @@ if HAS_ADW:
                     )
                     row.add_suffix(btn_export)
 
+                    btn_delete = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+                    btn_delete.add_css_class("flat")
+                    if is_active:
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "The active layout cannot be deleted. Switch to another layout first."
+                        )
+                    elif is_builtin_layout(layout_name):
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "Built-in layouts cannot be deleted. Use Restore Default instead."
+                        )
+                    else:
+                        btn_delete.set_sensitive(True)
+                        btn_delete.set_tooltip_text("Delete layout")
+                        btn_delete.connect(
+                            "clicked",
+                            lambda _, name=layout_name: self._on_delete_layout_clicked(name),
+                        )
+                    row.add_suffix(btn_delete)
+
                     self.layouts_group.add(row)
                     self._layout_rows.append(row)
             else:
@@ -347,12 +586,60 @@ if HAS_ADW:
                 self.status_row.set_title(message)
                 self.status_row.set_visible(bool(message))
 
+        def _update_quick_guide(self) -> None:
+            """Update quick guide card content or hide if KEY_H has no family."""
+            active_key = get_active_layout_key(self.config_manager)
+            layout_data, _ = self.config_manager.load_layout(active_key)
+            if hasattr(self, "try_it_group"):
+                self.try_it_group.set_description(get_try_it_hint(layout_data))
+            if hasattr(self, "try_it_hint_label"):
+                self.try_it_hint_label.set_text(get_try_it_hint(layout_data))
+            items = get_quick_guide_data(layout_data)
+            if items is None:
+                if hasattr(self, "quick_guide_group"):
+                    self.quick_guide_group.set_visible(False)
+                if hasattr(self, "quick_guide_card"):
+                    self.quick_guide_card.set_visible(False)
+                return
+
+            if hasattr(self, "quick_guide_group"):
+                self.quick_guide_group.set_visible(True)
+            if hasattr(self, "quick_guide_card"):
+                self.quick_guide_card.set_visible(True)
+
+            if hasattr(self, "quick_guide_content_box"):
+                child = self.quick_guide_content_box.get_first_child()
+                while child is not None:
+                    next_child = child.get_next_sibling()
+                    self.quick_guide_content_box.remove(child)
+                    child = next_child
+
+                for combo, char in items:
+                    item_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+                    lbl_latin = Gtk.Label(label=f"{combo} = ")
+                    lbl_latin.add_css_class("quick-guide-item")
+                    lbl_ethiopic = Gtk.Label(label=char)
+                    lbl_ethiopic.add_css_class("quick-guide-item")
+                    lbl_ethiopic.add_css_class("ethiopic")
+                    item_box.append(lbl_latin)
+                    item_box.append(lbl_ethiopic)
+                    self.quick_guide_content_box.append(item_box)
+
+        def _on_try_it_clear_clicked(self, _btn: Gtk.Button) -> None:
+            """Clear the Try It scratchpad buffer."""
+            if hasattr(self, "try_it_buffer") and self.try_it_buffer is not None:
+                self.try_it_buffer.set_text("")
+
         def refresh_layouts_list(self) -> None:
             """Refresh the available layouts list and active layout display."""
             active_key = get_active_layout_key(self.config_manager)
 
+            if hasattr(self, "card_layout_val"):
+                self.card_layout_val.set_text(active_key)
             if hasattr(self, "active_row"):
                 self.active_row.set_subtitle(active_key)
+
+            self._update_quick_guide()
 
             available = [
                 info["name"]
@@ -620,6 +907,102 @@ if HAS_ADW:
             else:
                 self.set_status_message(res.message, is_error=True)
 
+        def _on_delete_layout_clicked(self, name: str) -> None:
+            parent = self.get_root() if hasattr(self, "get_root") else None
+            win = parent if isinstance(parent, Gtk.Window) else None
+
+            heading = f"Delete layout '{name}'?"
+            body = "It will be moved to the Trash."
+
+            if hasattr(Adw, "AlertDialog"):
+                dialog = Adw.AlertDialog(
+                    heading=heading,
+                    body=body,
+                )
+                dialog.add_response("cancel", "Cancel")
+                dialog.add_response("delete", "Delete")
+                dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+                dialog.set_default_response("cancel")
+                dialog.set_close_response("cancel")
+
+                def on_response(_d: Any, response: str) -> None:
+                    if response == "delete":
+                        self._perform_delete_layout(name)
+
+                dialog.connect("response", on_response)
+                dialog.present(win)
+            elif hasattr(Gtk, "AlertDialog"):
+                alert = Gtk.AlertDialog(
+                    message=heading,
+                    detail=body,
+                    buttons=["Cancel", "Delete"],
+                    cancel_button=0,
+                    default_button=0,
+                )
+
+                def on_alert_finish(dialog: Gtk.AlertDialog, result: Any) -> None:
+                    try:
+                        if dialog.choose_finish(result) == 1:
+                            self._perform_delete_layout(name)
+                    except Exception:
+                        pass
+
+                alert.choose(win, None, on_alert_finish)
+            else:
+                self._show_delete_confirmation_dialog(name, parent=win)
+
+        def _perform_delete_layout(self, name: str) -> None:
+            res = delete_layout(self.config_manager, name)
+            if res.ok:
+                msg = f"Layout '{name}' deleted"
+                self.set_status_message(msg, is_error=False)
+                self.refresh_layouts_list()
+                parent = self.get_root() if hasattr(self, "get_root") else None
+                win = parent if isinstance(parent, Gtk.Window) else None
+                if win and hasattr(win, "add_toast") and hasattr(Adw, "Toast"):
+                    win.add_toast(Adw.Toast.new(msg))
+            else:
+                self.set_status_message(res.message, is_error=True)
+
+        def _show_delete_confirmation_dialog(
+            self, name: str, parent: Gtk.Window | None = None
+        ) -> None:
+            dialog = Gtk.Window(title="Delete Layout", modal=True, transient_for=parent)
+            dialog.set_default_size(360, 150)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.set_margin_top(16)
+            box.set_margin_bottom(16)
+            box.set_margin_start(16)
+            box.set_margin_end(16)
+
+            lbl_head = Gtk.Label(label=f"Delete layout '{name}'?", halign=Gtk.Align.START)
+            lbl_head.add_css_class("heading")
+            box.append(lbl_head)
+
+            lbl_body = Gtk.Label(label="It will be moved to the Trash.", halign=Gtk.Align.START)
+            box.append(lbl_body)
+
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_box.set_halign(Gtk.Align.END)
+
+            cancel_btn = Gtk.Button(label="Cancel")
+            cancel_btn.connect("clicked", lambda _: dialog.close())
+            btn_box.append(cancel_btn)
+
+            del_btn = Gtk.Button(label="Delete")
+            del_btn.add_css_class("destructive-action")
+
+            def on_del(_: Any) -> None:
+                dialog.close()
+                self._perform_delete_layout(name)
+
+            del_btn.connect("clicked", on_del)
+            btn_box.append(del_btn)
+
+            box.append(btn_box)
+            dialog.set_child(box)
+            dialog.present()
+
         def _show_text_entry_dialog(
             self,
             title: str,
@@ -705,8 +1088,10 @@ else:
                 )
 
         def _on_mru_sources_changed(self, settings: Any, key: str) -> None:
+            mode_text = get_current_mode_label(self._settings)
+            if hasattr(self, "card_mode_val"):
+                self.card_mode_val.set_text(mode_text)
             if hasattr(self, "mode_label"):
-                mode_text = get_current_mode_label(self._settings)
                 self.mode_label.set_text(f"Input Mode: {mode_text}")
 
         def cleanup(self) -> None:
@@ -728,19 +1113,122 @@ else:
             title_label.set_halign(Gtk.Align.START)
             self.append(title_label)
 
-            # Status section
+            # Status section: cards grid
             mode_text = get_current_mode_label(self._settings)
             self.mode_label = Gtk.Label(
                 label=f"Input Mode: {mode_text}",
                 halign=Gtk.Align.START,
+                visible=False,
             )
             self.append(self.mode_label)
 
             self.active_label = Gtk.Label(
                 label=f"Active Layout: {data['active_layout_key']}",
                 halign=Gtk.Align.START,
+                visible=False,
             )
             self.append(self.active_label)
+
+            self.status_flowbox = Gtk.FlowBox()
+            self.status_flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.status_flowbox.set_max_children_per_line(2)
+            self.status_flowbox.set_min_children_per_line(1)
+            self.status_flowbox.set_column_spacing(12)
+            self.status_flowbox.set_row_spacing(12)
+            self.status_flowbox.set_homogeneous(True)
+            self.status_flowbox.set_hexpand(True)
+
+            card_mode, self.card_mode_val, _ = _create_status_card(
+                "Input Mode",
+                mode_text,
+                "Current desktop input source",
+            )
+            self.status_flowbox.append(card_mode)
+
+            card_layout, self.card_layout_val, _ = _create_status_card(
+                "Active Layout",
+                data["active_layout_key"],
+                data["active_layout_name"],
+            )
+            self.status_flowbox.append(card_layout)
+
+            eng_val = (
+                "Registered"
+                if data["engine_registered"]
+                else ("Installed" if data["component_installed"] else "Not Registered")
+            )
+            eng_desc = (
+                "Registered in ibus list-engine"
+                if data["engine_registered"]
+                else data["component_status_text"]
+            )
+            card_eng, self.card_eng_val, _ = _create_status_card(
+                "Engine Status",
+                eng_val,
+                eng_desc,
+            )
+            self.status_flowbox.append(card_eng)
+
+            card_wait, self.card_wait_val, _ = _create_status_card(
+                "Wait Time",
+                f"{data.get('wait_time_ms', 1500)} ms",
+                "Vowel timeout (in Preferences)",
+            )
+            self.status_flowbox.append(card_wait)
+
+            self.append(self.status_flowbox)
+
+            # 2. Quick Guide Section
+            self.quick_guide_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.quick_guide_card.add_css_class("quick-guide-card")
+
+            lbl_qg_title = Gtk.Label(label="Quick guide", halign=Gtk.Align.START)
+            lbl_qg_title.add_css_class("quick-guide-title")
+            self.quick_guide_card.append(lbl_qg_title)
+
+            self.quick_guide_content_box = Gtk.FlowBox()
+            self.quick_guide_content_box.set_selection_mode(Gtk.SelectionMode.NONE)
+            self.quick_guide_content_box.set_column_spacing(16)
+            self.quick_guide_content_box.set_row_spacing(8)
+            self.quick_guide_content_box.set_max_children_per_line(7)
+            self.quick_guide_content_box.set_min_children_per_line(1)
+            self.quick_guide_card.append(self.quick_guide_content_box)
+            self.append(self.quick_guide_card)
+
+            # 3. Try It Section
+            self.try_it_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.try_it_card.add_css_class("try-it-card")
+
+            header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            lbl_try_title = Gtk.Label(label="Try it", halign=Gtk.Align.START)
+            lbl_try_title.add_css_class("try-it-title")
+            lbl_try_title.set_hexpand(True)
+            btn_clear = Gtk.Button(label="Clear", halign=Gtk.Align.END)
+            btn_clear.connect("clicked", self._on_try_it_clear_clicked)
+            header_box.append(lbl_try_title)
+            header_box.append(btn_clear)
+            self.try_it_card.append(header_box)
+
+            self.try_it_hint_label = Gtk.Label(
+                label="Switch to GeezKey input and type here.", halign=Gtk.Align.START
+            )
+            self.try_it_hint_label.add_css_class("try-it-hint")
+            self.try_it_hint_label.set_wrap(True)
+            self.try_it_card.append(self.try_it_hint_label)
+
+            scrolled_try_it = Gtk.ScrolledWindow()
+            scrolled_try_it.set_min_content_height(96)
+            scrolled_try_it.set_hexpand(True)
+            self.try_it_view = Gtk.TextView()
+            self.try_it_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.try_it_view.add_css_class("ethiopic")
+            self.try_it_view.add_css_class("try-it-view")
+            self.try_it_buffer = self.try_it_view.get_buffer()
+            scrolled_try_it.set_child(self.try_it_view)
+            self.try_it_card.append(scrolled_try_it)
+            self.append(self.try_it_card)
+
+            self._update_quick_guide()
 
             # Available layouts header & action buttons
             layouts_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -818,6 +1306,27 @@ else:
                     )
                     row_box.append(btn_export)
 
+                    btn_delete = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+                    btn_delete.add_css_class("flat")
+                    if is_active:
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "The active layout cannot be deleted. Switch to another layout first."
+                        )
+                    elif is_builtin_layout(layout_name):
+                        btn_delete.set_sensitive(False)
+                        btn_delete.set_tooltip_text(
+                            "Built-in layouts cannot be deleted. Use Restore Default instead."
+                        )
+                    else:
+                        btn_delete.set_sensitive(True)
+                        btn_delete.set_tooltip_text("Delete layout")
+                        btn_delete.connect(
+                            "clicked",
+                            lambda _, name=layout_name: self._on_delete_layout_clicked(name),
+                        )
+                    row_box.append(btn_delete)
+
                     self.layouts_box.append(row_box)
                     self._layout_rows.append(row_box)
             else:
@@ -830,11 +1339,60 @@ else:
                 self.status_label.set_text(message)
                 self.status_label.set_visible(bool(message))
 
+        def _update_quick_guide(self) -> None:
+            """Update quick guide card content or hide if KEY_H has no family."""
+            active_key = get_active_layout_key(self.config_manager)
+            layout_data, _ = self.config_manager.load_layout(active_key)
+            if hasattr(self, "try_it_group"):
+                self.try_it_group.set_description(get_try_it_hint(layout_data))
+            if hasattr(self, "try_it_hint_label"):
+                self.try_it_hint_label.set_text(get_try_it_hint(layout_data))
+            items = get_quick_guide_data(layout_data)
+            if items is None:
+                if hasattr(self, "quick_guide_card"):
+                    self.quick_guide_card.set_visible(False)
+                return
+
+            if hasattr(self, "quick_guide_card"):
+                self.quick_guide_card.set_visible(True)
+
+            if hasattr(self, "quick_guide_content_box"):
+                child = self.quick_guide_content_box.get_first_child()
+                while child is not None:
+                    next_child = child.get_next_sibling()
+                    self.quick_guide_content_box.remove(child)
+                    child = next_child
+
+                for combo, char in items:
+                    item_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+                    lbl_latin = Gtk.Label(label=f"{combo} = ")
+                    lbl_latin.add_css_class("quick-guide-item")
+                    lbl_ethiopic = Gtk.Label(label=char)
+                    lbl_ethiopic.add_css_class("quick-guide-item")
+                    lbl_ethiopic.add_css_class("ethiopic")
+                    item_box.append(lbl_latin)
+                    item_box.append(lbl_ethiopic)
+                    self.quick_guide_content_box.append(item_box)
+
+        def _on_try_it_clear_clicked(self, _btn: Gtk.Button) -> None:
+            """Clear the Try It scratchpad buffer."""
+            if hasattr(self, "try_it_buffer") and self.try_it_buffer is not None:
+                self.try_it_buffer.set_text("")
+
+        def set_narrow_mode(self, is_narrow: bool) -> None:
+            """Adjust status cards for narrow (< 640px) vs wide display."""
+            if hasattr(self, "status_flowbox"):
+                self.status_flowbox.set_max_children_per_line(1 if is_narrow else 2)
+
         def refresh_layouts_list(self) -> None:
             active_key = get_active_layout_key(self.config_manager)
 
+            if hasattr(self, "card_layout_val"):
+                self.card_layout_val.set_text(active_key)
             if hasattr(self, "active_label"):
                 self.active_label.set_text(f"Active Layout: {active_key}")
+
+            self._update_quick_guide()
 
             available = [
                 info["name"]
@@ -1037,6 +1595,102 @@ else:
                     self.on_layout_changed("default")
             else:
                 self.set_status_message(res.message, is_error=True)
+
+        def _on_delete_layout_clicked(self, name: str) -> None:
+            parent = self.get_root() if hasattr(self, "get_root") else None
+            win = parent if isinstance(parent, Gtk.Window) else None
+
+            heading = f"Delete layout '{name}'?"
+            body = "It will be moved to the Trash."
+
+            if hasattr(Adw, "AlertDialog"):
+                dialog = Adw.AlertDialog(
+                    heading=heading,
+                    body=body,
+                )
+                dialog.add_response("cancel", "Cancel")
+                dialog.add_response("delete", "Delete")
+                dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+                dialog.set_default_response("cancel")
+                dialog.set_close_response("cancel")
+
+                def on_response(_d: Any, response: str) -> None:
+                    if response == "delete":
+                        self._perform_delete_layout(name)
+
+                dialog.connect("response", on_response)
+                dialog.present(win)
+            elif hasattr(Gtk, "AlertDialog"):
+                alert = Gtk.AlertDialog(
+                    message=heading,
+                    detail=body,
+                    buttons=["Cancel", "Delete"],
+                    cancel_button=0,
+                    default_button=0,
+                )
+
+                def on_alert_finish(dialog: Gtk.AlertDialog, result: Any) -> None:
+                    try:
+                        if dialog.choose_finish(result) == 1:
+                            self._perform_delete_layout(name)
+                    except Exception:
+                        pass
+
+                alert.choose(win, None, on_alert_finish)
+            else:
+                self._show_delete_confirmation_dialog(name, parent=win)
+
+        def _perform_delete_layout(self, name: str) -> None:
+            res = delete_layout(self.config_manager, name)
+            if res.ok:
+                msg = f"Layout '{name}' deleted"
+                self.set_status_message(msg, is_error=False)
+                self.refresh_layouts_list()
+                parent = self.get_root() if hasattr(self, "get_root") else None
+                win = parent if isinstance(parent, Gtk.Window) else None
+                if win and hasattr(win, "add_toast") and hasattr(Adw, "Toast"):
+                    win.add_toast(Adw.Toast.new(msg))
+            else:
+                self.set_status_message(res.message, is_error=True)
+
+        def _show_delete_confirmation_dialog(
+            self, name: str, parent: Gtk.Window | None = None
+        ) -> None:
+            dialog = Gtk.Window(title="Delete Layout", modal=True, transient_for=parent)
+            dialog.set_default_size(360, 150)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.set_margin_top(16)
+            box.set_margin_bottom(16)
+            box.set_margin_start(16)
+            box.set_margin_end(16)
+
+            lbl_head = Gtk.Label(label=f"Delete layout '{name}'?", halign=Gtk.Align.START)
+            lbl_head.add_css_class("heading")
+            box.append(lbl_head)
+
+            lbl_body = Gtk.Label(label="It will be moved to the Trash.", halign=Gtk.Align.START)
+            box.append(lbl_body)
+
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_box.set_halign(Gtk.Align.END)
+
+            cancel_btn = Gtk.Button(label="Cancel")
+            cancel_btn.connect("clicked", lambda _: dialog.close())
+            btn_box.append(cancel_btn)
+
+            del_btn = Gtk.Button(label="Delete")
+            del_btn.add_css_class("destructive-action")
+
+            def on_del(_: Any) -> None:
+                dialog.close()
+                self._perform_delete_layout(name)
+
+            del_btn.connect("clicked", on_del)
+            btn_box.append(del_btn)
+
+            box.append(btn_box)
+            dialog.set_child(box)
+            dialog.present()
 
         def _show_text_entry_dialog(
             self,

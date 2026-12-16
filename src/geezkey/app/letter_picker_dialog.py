@@ -47,7 +47,8 @@ class FamilyPickerDialog(Gtk.Window):
             transient_for=parent_window,
             **kwargs,
         )
-        self.set_default_size(440, 520)
+        self.set_default_size(360, 480)
+        self.set_size_request(300, 360)
         self.on_select = on_select
 
         # Escape key controller
@@ -87,6 +88,7 @@ class FamilyPickerDialog(Gtk.Window):
             halign=Gtk.Align.START,
         )
         hint.add_css_class("dim-label")
+        hint.set_wrap(True)
         content.append(hint)
 
         self.search_entry = Gtk.SearchEntry()
@@ -135,7 +137,9 @@ class FamilyPickerDialog(Gtk.Window):
             forms_str = "   ".join(fam.forms[:7])
             forms_lbl = Gtk.Label(label=forms_str)
             forms_lbl.set_halign(Gtk.Align.START)
+            forms_lbl.set_wrap(True)
             forms_lbl.add_css_class("title-3")
+            forms_lbl.add_css_class("ethiopic")
 
             box.append(name_lbl)
             box.append(forms_lbl)
@@ -166,7 +170,8 @@ class SingleLetterPickerDialog(Gtk.Window):
             transient_for=parent_window,
             **kwargs,
         )
-        self.set_default_size(440, 520)
+        self.set_default_size(360, 480)
+        self.set_size_request(300, 360)
         self.form_index = form_index
         self.current_family_forms = current_family_forms or []
         self.on_select = on_select
@@ -206,19 +211,26 @@ class SingleLetterPickerDialog(Gtk.Window):
         if self.current_family_forms:
             fam_title = Gtk.Label(label="Current Family Letters:", halign=Gtk.Align.START)
             fam_title.add_css_class("heading")
+            fam_title.set_wrap(True)
             content.append(fam_title)
 
-            forms_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            forms_box = Gtk.FlowBox()
+            forms_box.set_selection_mode(Gtk.SelectionMode.NONE)
+            forms_box.set_max_children_per_line(7)
+            forms_box.set_min_children_per_line(1)
+            forms_box.set_column_spacing(4)
+            forms_box.set_row_spacing(4)
             forms_box.set_halign(Gtk.Align.CENTER)
             for i, ch in enumerate(self.current_family_forms[:7], start=1):
                 btn = Gtk.Button()
-                btn.set_size_request(46, 46)
+                btn.set_size_request(36, 36)
                 btn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 btn_box.set_valign(Gtk.Align.CENTER)
                 lbl_idx = Gtk.Label(label=str(i))
                 lbl_idx.add_css_class("dim-label")
                 lbl_ch = Gtk.Label(label=ch)
                 lbl_ch.add_css_class("title-3")
+                lbl_ch.add_css_class("ethiopic")
                 btn_box.append(lbl_idx)
                 btn_box.append(lbl_ch)
                 btn.set_child(btn_box)
@@ -235,6 +247,7 @@ class SingleLetterPickerDialog(Gtk.Window):
             label="Search Any Syllable by Latin Name:", halign=Gtk.Align.START
         )
         search_title.add_css_class("heading")
+        search_title.set_wrap(True)
         content.append(search_title)
 
         self.search_entry = Gtk.SearchEntry()
@@ -285,18 +298,25 @@ class SingleLetterPickerDialog(Gtk.Window):
             fam_group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             fam_lbl = Gtk.Label(label=f"Family: {fam.latin_name}", halign=Gtk.Align.START)
             fam_lbl.add_css_class("dim-label")
+            fam_lbl.set_wrap(True)
             fam_group.append(fam_lbl)
 
-            btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            btn_row = Gtk.FlowBox()
+            btn_row.set_selection_mode(Gtk.SelectionMode.NONE)
+            btn_row.set_max_children_per_line(7)
+            btn_row.set_min_children_per_line(1)
+            btn_row.set_column_spacing(4)
+            btn_row.set_row_spacing(4)
             for idx, ch in enumerate(fam.forms[:7], start=1):
                 btn = Gtk.Button()
-                btn.set_size_request(44, 44)
+                btn.set_size_request(36, 36)
                 bbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
                 bbox.set_valign(Gtk.Align.CENTER)
                 l_idx = Gtk.Label(label=str(idx))
                 l_idx.add_css_class("dim-label")
                 l_ch = Gtk.Label(label=ch)
                 l_ch.add_css_class("title-4")
+                l_ch.add_css_class("ethiopic")
                 bbox.append(l_idx)
                 bbox.append(l_ch)
                 btn.set_child(bbox)
@@ -327,7 +347,8 @@ class DirectEntryPickerDialog(Gtk.Window):
             transient_for=parent_window,
             **kwargs,
         )
-        self.set_default_size(440, 520)
+        self.set_default_size(360, 480)
+        self.set_size_request(300, 360)
         self.current_char = current_char
         self.on_select = on_select
 
@@ -366,6 +387,7 @@ class DirectEntryPickerDialog(Gtk.Window):
             label="Ethiopic Punctuation (U+1360 to U+1368):", halign=Gtk.Align.START
         )
         punc_title.add_css_class("heading")
+        punc_title.set_wrap(True)
         content.append(punc_title)
 
         scrolled = Gtk.ScrolledWindow()
@@ -389,9 +411,11 @@ class DirectEntryPickerDialog(Gtk.Window):
             ch_lbl = Gtk.Label(label=ch)
             ch_lbl.set_size_request(36, -1)
             ch_lbl.add_css_class("title-2")
+            ch_lbl.add_css_class("ethiopic")
 
             cp_val = f"U+{ord(ch):04X}"
             desc_lbl = Gtk.Label(label=f"{name} ({cp_val})", halign=Gtk.Align.START)
+            desc_lbl.set_wrap(True)
             desc_lbl.set_hexpand(True)
 
             rbox.append(ch_lbl)
@@ -432,3 +456,23 @@ class DirectEntryPickerDialog(Gtk.Window):
         if text and len(text) == 1 and not text.isspace():
             self.on_select(text)
             self.close()
+
+
+class LetterPickerDialog(SingleLetterPickerDialog):
+    """General letter picker dialog for picking any Ethiopic syllable or letter."""
+
+    def __init__(
+        self,
+        parent_window: Gtk.Window | None,
+        on_select: Callable[[str], None],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(
+            parent_window=parent_window,
+            form_index=1,
+            current_family_forms=None,
+            on_select=on_select,
+            **kwargs,
+        )
+        self.set_title("Choose Ethiopic Letter")
+
