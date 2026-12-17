@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GeezKey IBus Component Specification -->
+<!--
+  GeezKey IBus Component Development Template
+  ===========================================
+  Replace @REPO_ROOT@ with your local checkout path before symlinking or
+  copying this file to ~/.local/share/ibus/component/geezkey.xml.
+  For system package builds (.deb), see packaging/ibus/geezkey.xml.in.
+-->
 <component>
 	<name>org.freedesktop.IBus.GeezKey</name>
 	<description>GeezKey Component</description>
-	<version>1.2.0~rc1</version>
+	<version>1.2.0~rc2</version>
 	<license>MIT</license>
 	<author>Abera Hagazi</author>
 	<homepage>https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux</homepage>
-	<exec>/home/abpro/Documents/GeezKey/src/geezkey/ibus/run_engine.sh</exec>
+	<exec>@REPO_ROOT@/src/geezkey/ibus/run_engine.sh</exec>
 	<textdomain>geezkey</textdomain>
 	<engines>
 		<engine>
