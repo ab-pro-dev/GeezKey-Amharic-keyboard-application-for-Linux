@@ -10,6 +10,7 @@ from typing import Any, Sequence
 import gi
 
 gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
 try:
     gi.require_version("Adw", "1")
     from gi.repository import Adw
@@ -129,6 +130,10 @@ def create_application() -> GeezKeyApplication:
 def main(argv: Sequence[str] | None = None, config_dir: Path | None = None) -> int:
     if argv is None:
         argv = sys.argv
+
+    if not HAS_ADW:
+        print("Please install libadwaita", file=sys.stderr)
+        return 1
 
     if "--install-vowel-layout" in argv:
         from pathlib import Path

@@ -246,6 +246,7 @@ if HAS_ADW:
             )
             self.osk_row.set_active(prefs.get("enable_osk", False))
             self.osk_row.connect("notify::active", self._on_osk_changed)
+            self.osk_row.set_visible(False)
             behavior_group.add(self.osk_row)
 
             self.timeout_row = Adw.SpinRow.new_with_range(200, 5000, 100)
@@ -369,6 +370,7 @@ else:
             self.osk_switch.set_active(prefs.get("enable_osk", False))
             self.osk_switch.connect("notify::active", self._on_osk_changed)
             osk_box.append(self.osk_switch)
+            osk_box.set_visible(False)
             self.append(osk_box)
 
             # Vowel typing wait time
