@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  GeezKey IBus Component Specification (Rendered for System Package)
-  ==================================================================
-  Installed to /usr/share/ibus/component/geezkey.xml by the Debian package.
-  Exec points to /usr/bin/geezkey-engine.
+  GeezKey IBus Component Specification (Packaging Template)
+  ==========================================================
+  This template is for packaged installations (.deb / /usr / /usr/local).
+  Replace /usr/bin with the installed bin directory (e.g. /usr/bin or /usr/local/bin).
+  For local development within a virtualenv, see src/geezkey/ibus/component.xml.
 -->
 <component>
 	<name>org.freedesktop.IBus.GeezKey</name>
 	<description>GeezKey Component</description>
-	<version>1.2.0~rc1</version>
+	<version>1.2.0~rc2</version>
 	<license>MIT</license>
 	<author>Abera Hagazi</author>
 	<homepage>https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux</homepage>
