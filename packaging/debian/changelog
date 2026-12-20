@@ -1,3 +1,15 @@
+geezkey (1.2.0~rc2-1) UNRELEASED; urgency=low
+
+  * Release candidate 1.2.0~rc2.
+  * X11 (evdev+8) and Wayland (evdev) physical keycode calibration in the
+    IBus engine with keyval fallback only when keycode is unknown.
+  * Require Libadwaita cleanly on startup and add explicit dependency
+    version pins in debian/control.
+  * Template IBus component <exec> paths (@REPO_ROOT@ / @BINDIR@) and
+    hide the preview On-Screen Keyboard switch in Preferences.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Wed, 16 Dec 2026 13:45:00 +0300
+
 geezkey (1.2.0~rc1-1) UNRELEASED; urgency=low
 
   * Release candidate 1.2.0~rc1 (changes since 1.1.0-rc1):

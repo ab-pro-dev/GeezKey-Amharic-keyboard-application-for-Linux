@@ -662,7 +662,7 @@ if HAS_ADW:
             parent = self.get_root() if hasattr(self, "get_root") else None
             win = parent if isinstance(parent, Gtk.Window) else None
 
-            if hasattr(Adw, "AlertDialog"):
+            if HAS_ADW and hasattr(Adw, "AlertDialog"):
                 dialog = Adw.AlertDialog(
                     heading="New Layout",
                     body="Enter a name for the new layout (copied from active layout):",
@@ -819,7 +819,7 @@ if HAS_ADW:
             parent = self.get_root() if hasattr(self, "get_root") else None
             win = parent if isinstance(parent, Gtk.Window) else None
 
-            if hasattr(Adw, "AlertDialog"):
+            if HAS_ADW and hasattr(Adw, "AlertDialog"):
                 dialog = Adw.AlertDialog(
                     heading="Name Collision",
                     body=f"Layout '{src_path.stem}' already exists. Enter a different name:",
@@ -859,7 +859,7 @@ if HAS_ADW:
                 "The existing default.json will be saved as default.json.bak."
             )
 
-            if hasattr(Adw, "AlertDialog"):
+            if HAS_ADW and hasattr(Adw, "AlertDialog"):
                 dialog = Adw.AlertDialog(
                     heading="Restore Default Layout?",
                     body=body_text,
@@ -914,7 +914,7 @@ if HAS_ADW:
             heading = f"Delete layout '{name}'?"
             body = "It will be moved to the Trash."
 
-            if hasattr(Adw, "AlertDialog"):
+            if HAS_ADW and hasattr(Adw, "AlertDialog"):
                 dialog = Adw.AlertDialog(
                     heading=heading,
                     body=body,
@@ -959,7 +959,7 @@ if HAS_ADW:
                 self.refresh_layouts_list()
                 parent = self.get_root() if hasattr(self, "get_root") else None
                 win = parent if isinstance(parent, Gtk.Window) else None
-                if win and hasattr(win, "add_toast") and hasattr(Adw, "Toast"):
+                if win and hasattr(win, "add_toast") and HAS_ADW and hasattr(Adw, "Toast"):
                     win.add_toast(Adw.Toast.new(msg))
             else:
                 self.set_status_message(res.message, is_error=True)
@@ -1603,7 +1603,7 @@ else:
             heading = f"Delete layout '{name}'?"
             body = "It will be moved to the Trash."
 
-            if hasattr(Adw, "AlertDialog"):
+            if HAS_ADW and hasattr(Adw, "AlertDialog"):
                 dialog = Adw.AlertDialog(
                     heading=heading,
                     body=body,
@@ -1648,7 +1648,7 @@ else:
                 self.refresh_layouts_list()
                 parent = self.get_root() if hasattr(self, "get_root") else None
                 win = parent if isinstance(parent, Gtk.Window) else None
-                if win and hasattr(win, "add_toast") and hasattr(Adw, "Toast"):
+                if win and hasattr(win, "add_toast") and HAS_ADW and hasattr(Adw, "Toast"):
                     win.add_toast(Adw.Toast.new(msg))
             else:
                 self.set_status_message(res.message, is_error=True)

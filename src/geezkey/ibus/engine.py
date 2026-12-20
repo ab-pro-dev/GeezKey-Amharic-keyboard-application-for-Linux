@@ -92,6 +92,60 @@ KEYCODE_TO_KEY: dict[int, str] = {
     57: "KEY_SPACE",
 }
 
+KEY_TO_EVDEV: dict[str, int] = {v: k for k, v in KEYCODE_TO_KEY.items()}
+
+# US-layout keyval names -> Linux evdev keycodes, used to calibrate whether
+# IBus delivers raw evdev keycodes (Wayland, offset=0) or X11 keycodes (evdev+8).
+KEYVAL_NAME_TO_EVDEV: dict[str, int] = {
+    **{chr(c): KEY_TO_EVDEV[f"KEY_{chr(c).upper()}"] for c in range(ord("a"), ord("z") + 1)},
+    **{chr(c): KEY_TO_EVDEV[f"KEY_{chr(c)}"] for c in range(ord("A"), ord("Z") + 1)},
+    "0": 11,
+    "1": 2,
+    "2": 3,
+    "3": 4,
+    "4": 5,
+    "5": 6,
+    "6": 7,
+    "7": 8,
+    "8": 9,
+    "9": 10,
+    "exclam": 2,
+    "at": 3,
+    "numbersign": 4,
+    "dollar": 5,
+    "percent": 6,
+    "asciicircum": 7,
+    "ampersand": 8,
+    "asterisk": 9,
+    "parenleft": 10,
+    "parenright": 11,
+    "minus": 12,
+    "underscore": 12,
+    "equal": 13,
+    "plus": 13,
+    "bracketleft": 26,
+    "braceleft": 26,
+    "bracketright": 27,
+    "braceright": 27,
+    "semicolon": 39,
+    "colon": 39,
+    "apostrophe": 40,
+    "quotedbl": 40,
+    "grave": 41,
+    "asciitilde": 41,
+    "backslash": 43,
+    "bar": 43,
+    "comma": 51,
+    "less": 51,
+    "period": 52,
+    "greater": 52,
+    "slash": 53,
+    "question": 53,
+    "space": 57,
+    "BackSpace": 14,
+    "Escape": 1,
+}
+
 
 def log(msg: str) -> None:
     """Log message to stdout (captured by run_engine.sh redirect)."""
@@ -207,6 +261,7 @@ class GeezKeyEngine(IBus.Engine):
     def __init__(self, config_dir: Path | None = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._timeout_source_id: int | None = None
+        self._keycode_offset: int | None = None
         self._preedit_visible: bool = False
         self.layout_data: dict[str, Any] | None = None
 
@@ -413,6 +468,41 @@ class GeezKeyEngine(IBus.Engine):
         except (AttributeError, TypeError):
             pass
 
+    def _resolve_evdev_and_key_name(self, keyval: int, keycode: int) -> tuple[int, str | None]:
+        """Translate IBus (keyval, keycode) into (evdev_keycode, KEY_X).
+
+        Wayland sends raw Linux evdev keycodes (offset=0); X11 sends evdev+8.
+        Calibrates the offset from known keyval/keycode pairs and falls back to
+        IBus.keyval_name only when the calibrated evdev keycode is unknown.
+        """
+        val_name = IBus.keyval_name(keyval) if keyval > 0 else None
+        expected_evdev = KEYVAL_NAME_TO_EVDEV.get(val_name) if val_name else None
+
+        if expected_evdev is not None:
+            if keycode == expected_evdev:
+                self._keycode_offset = 0
+            elif keycode == expected_evdev + 8:
+                self._keycode_offset = 8
+
+        offset = getattr(self, "_keycode_offset", None)
+        if offset is None:
+            # High X11 keycodes (>57, e.g. Space=65, Slash=61, M=58) unambiguously imply +8
+            if keycode > 57 and (keycode - 8) in KEYCODE_TO_KEY:
+                offset = 8
+            else:
+                offset = 0
+
+        evdev_code = keycode - offset
+        key_name = KEYCODE_TO_KEY.get(evdev_code)
+
+        if not key_name and val_name:
+            if len(val_name) == 1 and val_name.isascii() and val_name.isalpha():
+                key_name = f"KEY_{val_name.upper()}"
+            elif val_name.upper().startswith("KEY_"):
+                key_name = val_name.upper()
+
+        return evdev_code, key_name
+
     def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
         # Ignore key release events
         if state & IBus.ModifierType.RELEASE_MASK:
@@ -422,8 +512,10 @@ class GeezKeyEngine(IBus.Engine):
         if engine is None:
             return False
 
+        evdev_code, key_name = self._resolve_evdev_and_key_name(keyval, keycode)
+
         # Backspace handling: evdev keycode 14 or IBus.KEY_BackSpace
-        if keycode == 14 or keyval == getattr(IBus, "KEY_BackSpace", 0xFF08):
+        if evdev_code == 14 or keyval == getattr(IBus, "KEY_BackSpace", 0xFF08):
             if getattr(engine, "has_pending", False):
                 action = engine.on_backspace()
                 self._apply_action(action)
@@ -431,22 +523,12 @@ class GeezKeyEngine(IBus.Engine):
             return False
 
         # Escape handling: evdev keycode 1 or IBus.KEY_Escape
-        if keycode == 1 or keyval == getattr(IBus, "KEY_Escape", 0xFF1B):
+        if evdev_code == 1 or keyval == getattr(IBus, "KEY_Escape", 0xFF1B):
             if getattr(engine, "has_pending", False):
                 action = engine.on_escape()
                 self._apply_action(action)
                 return action.consumed
             return False
-
-        # Translate evdev keycode to KEY_X
-        key_name = KEYCODE_TO_KEY.get(keycode)
-        if not key_name and keyval > 0:
-            val_name = IBus.keyval_name(keyval)
-            if val_name:
-                if len(val_name) == 1 and val_name.isascii() and val_name.isalpha():
-                    key_name = f"KEY_{val_name.upper()}"
-                elif val_name.upper().startswith("KEY_"):
-                    key_name = val_name.upper()
 
         # Mask out Caps Lock (LOCK_MASK) and Num Lock (MOD2_MASK) bits first
         clean_state = state & ~(

@@ -2,18 +2,18 @@
 <!--
   GeezKey IBus Component Specification (Packaging Template)
   ==========================================================
-  This template is for the system-wide packaged installation (.deb).
-  Its <exec> points to the installed /usr/bin/geezkey-engine command.
+  This template is for packaged installations (.deb / /usr / /usr/local).
+  Replace @BINDIR@ with the installed bin directory (e.g. /usr/bin or /usr/local/bin).
   For local development within a virtualenv, see src/geezkey/ibus/component.xml.
 -->
 <component>
 	<name>org.freedesktop.IBus.GeezKey</name>
 	<description>GeezKey Component</description>
-	<version>1.2.0~rc1</version>
+	<version>1.2.0~rc2</version>
 	<license>MIT</license>
 	<author>Abera Hagazi</author>
 	<homepage>https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux</homepage>
-	<exec>/usr/bin/geezkey-engine</exec>
+	<exec>@BINDIR@/geezkey-engine</exec>
 	<textdomain>geezkey</textdomain>
 	<engines>
 		<engine>

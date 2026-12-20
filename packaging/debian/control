@@ -15,10 +15,11 @@ Package: geezkey
 Architecture: all
 Depends: ${python3:Depends},
          ${misc:Depends},
+         python3 (>= 3.11),
          python3-gi,
-         gir1.2-gtk-4.0,
-         gir1.2-adw-1,
-         gir1.2-ibus-1.0,
+         gir1.2-gtk-4.0 (>= 4.6),
+         gir1.2-adw-1 (>= 1.4),
+         gir1.2-ibus-1.0 (>= 1.5),
          ibus
 Recommends: fonts-noto-core
 Description: Customizable Amharic keyboard for Linux

@@ -17,4 +17,5 @@ packaging/debian/debhelper-build-stamp
 packaging/debian/files
 packaging/debian/*.substvars
 packaging/debian/*.debhelper
+packaging/debian/*.debhelper.log
 graphify-out/

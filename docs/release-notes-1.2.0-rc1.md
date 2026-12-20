@@ -15,7 +15,7 @@
 ## Install Command
 
 ```bash
-sudo apt install ./geezkey_1.2.0~rc1-1_all.deb
+sudo apt install ./geezkey_1.2.0.rc1-1_all.deb
 ibus restart
 ```
 
@@ -23,9 +23,8 @@ Then open **Settings > Keyboard > Input Sources**, add **Amharic → GeezKey (Am
 
 ## Compatibility & Tested Environments
 
-- Tested on Ubuntu (GNOME, Wayland); other distros in progress.
+Tested: Ubuntu (GNOME, Wayland). Expected to work: other Debian-based distros with a Wayland session, Python 3.11+, GTK 4, libadwaita 1.4+ and IBus 1.5 (for example Ubuntu 24.04 or newer).
 
 ## Known Limits
 
-- **IBus only**: GeezKey requires the IBus input method framework (Fcitx5 is not supported).
-- **Other limits**: X11 sessions and other Linux distributions/desktops have not been fully verified yet; the "On-Screen Keyboard" switch in Preferences is a stored preview setting with no virtual keyboard UI yet; only `base` and `shift` layers are customizable.
+Not supported in this release candidate: X11 sessions (typed keys can map to the wrong letters, a fix is in progress); Ubuntu 22.04, Debian 12 and Linux Mint 21 (libraries too old); Fcitx5 (GeezKey needs IBus). The "On-Screen Keyboard" switch does nothing yet. Only the Normal and Shift layers are customizable.

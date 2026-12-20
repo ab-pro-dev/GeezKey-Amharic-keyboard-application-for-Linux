@@ -2,6 +2,11 @@
 
 export PYBUILD_NAME=geezkey
 export PYBUILD_DISABLE=test
+BINDIR ?= /usr/bin
 
 %:
 	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_build:
+	sed 's|@BINDIR@|$(BINDIR)|g' packaging/ibus/geezkey.xml.in > packaging/ibus/geezkey.xml
+	dh_auto_build

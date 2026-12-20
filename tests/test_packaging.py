@@ -76,14 +76,14 @@ def test_packaging_desktop_file_valid():
 
 
 def test_packaging_ibus_component_template():
-    """Verify packaging/ibus/geezkey.xml.in has installed command path and header comment."""
+    """Verify packaging/ibus/geezkey.xml.in uses @BINDIR@ template and header comment."""
     component_template = REPO_ROOT / "packaging" / "ibus" / "geezkey.xml.in"
     assert component_template.is_file()
 
     content = component_template.read_text(encoding="utf-8")
-    assert "<exec>/usr/bin/geezkey-engine</exec>" in content
+    assert "<exec>@BINDIR@/geezkey-engine</exec>" in content
     assert "<name>org.freedesktop.IBus.GeezKey</name>" in content
-    assert "<version>1.2.0~rc1</version>" in content
+    assert "<version>1.2.0~rc2</version>" in content
     assert "Packaging Template" in content
     assert "src/geezkey/ibus/component.xml" in content
 
@@ -111,7 +111,7 @@ def test_rendered_ibus_component_xml():
 
     ver_elem = root.find("version")
     assert ver_elem is not None
-    assert ver_elem.text == "1.2.0~rc1"
+    assert ver_elem.text == "1.2.0~rc2"
 
     engines = root.findall(".//engine/name")
     engine_names = [e.text for e in engines]
