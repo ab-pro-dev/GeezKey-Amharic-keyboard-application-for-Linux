@@ -14,6 +14,7 @@ import unicodedata
 
 from geezkey.core.consonant_sequences import validate_consonant_sequences_and_break_key
 from geezkey.core.labialized import validate_chord_key, validate_chord_value
+from geezkey.core.standalone_tables import validate_standalone_tables
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS, ValidationResult
 
 # Permitted top-level keys for v2 layouts
@@ -25,6 +26,7 @@ ALLOWED_TOP_LEVEL_KEYS_V2: frozenset[str] = frozenset({
     "double_press",
     "vowel_sequences",
     "standalone_vowels",
+    "standalone_tables",
     "consonant_sequences",
     "break_key",
     "labialized",
@@ -268,6 +270,11 @@ def validate_layout_v2(data: object) -> ValidationResult:
                     v_ok, v_err = validate_chord_value(chord_val)
                     if not v_ok:
                         errors.append(f"chords.{chord_key}: {v_err}")
+
+        # 7.7. standalone_tables (optional customizable vowel-family tables)
+        st_errors, st_warnings = validate_standalone_tables(data)
+        errors.extend(st_errors)
+        warnings.extend(st_warnings)
 
         # 8. layers
         if "layers" not in data:

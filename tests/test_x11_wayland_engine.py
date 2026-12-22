@@ -146,9 +146,10 @@ def test_every_chart_key_all_layers_and_vowels(tmp_path: Path, offset: int, key_
             engine._on_timeout_cb()
             assert committed == [families[key_name][5]]
         elif layer == "shift" and key_name == "KEY_E":
-            # Standalone Shift+E -> እ
+            # Shift+E starts Shift standalone table (ዐ)
             assert consumed is True
-            assert committed == ["እ"]
+            engine._on_timeout_cb()
+            assert committed == ["ዐ"]
         elif not shift and key_name == layout.get("break_key"):
             # Break key passes through when nothing is pending
             assert consumed is False
@@ -191,7 +192,8 @@ def test_vowel_sequences_wayland_and_x11(tmp_path: Path, offset: int):
             _send_key(engine, v_key, offset)
         engine._on_timeout_cb()
     _send_key(engine, "KEY_E", offset, shift=True)
-    assert committed == ["አ", "ኡ", "ኢ", "ኣ", "ኤ", "ኦ", "እ"]
+    engine._on_timeout_cb()
+    assert committed == ["አ", "ኡ", "ኢ", "ኣ", "ኤ", "ኦ", "ዐ"]
 
 
 @pytest.mark.parametrize("offset", [0, 8], ids=["wayland", "x11"])

@@ -14,6 +14,7 @@ from typing import Any
 
 from geezkey.core.consonant_sequences import get_break_key, get_consonant_sequences
 from geezkey.core.layout_v2 import convert_v1_to_v2
+from geezkey.core.standalone_tables import get_standalone_tables
 from geezkey.core.validation import ALLOWED_KEYS
 from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
 
@@ -66,6 +67,8 @@ class ComposeEngine:
         self._cseq_root = _CTrieNode()
         self._break_key: str | None = None
         self._standalone_vowels: list[str] = []
+        self._standalone_tries: dict[str, _TrieNode] = {}
+        self._standalone_families: dict[str, list[str]] = {}
 
         self._base_families: dict[str, list[str]] = {}
         self._base_direct: dict[str, str] = {}
@@ -96,6 +99,27 @@ class ComposeEngine:
         standalone_raw = layout_data.get("standalone_vowels")
         if isinstance(standalone_raw, list) and len(standalone_raw) == 7:
             self._standalone_vowels = [str(x) for x in standalone_raw]
+
+        self._standalone_tries = {}
+        self._standalone_families = {}
+        for st_layer, table in get_standalone_tables(layout_data).items():
+            fam = table.get("family")
+            seqs_raw = table.get("sequences")
+            if isinstance(fam, list) and len(fam) == 7 and isinstance(seqs_raw, dict):
+                self._standalone_families[st_layer] = [str(x) for x in fam]
+                st_root = _TrieNode()
+                for form_str, seq in seqs_raw.items():
+                    try:
+                        form_num = int(form_str)
+                    except (ValueError, TypeError):
+                        continue
+                    if 1 <= form_num <= 7 and isinstance(seq, list) and 1 <= len(seq) <= 3:
+                        if all(isinstance(k, str) and k in ALLOWED_KEYS and k != "KEY_SPACE" for k in seq):
+                            node = st_root
+                            for k in seq:
+                                node = node.children.setdefault(k, _TrieNode())
+                            node.form = form_num
+                self._standalone_tries[st_layer] = st_root
 
         layers = layout_data.get("layers")
         if isinstance(layers, dict):
@@ -141,6 +165,7 @@ class ComposeEngine:
         self._current_family: list[str] | None = None
         self._cseq_node: _CTrieNode | None = None
         self._seq_node: _TrieNode | None = None
+        self._active_standalone_layer: str | None = None
         self._typed_seq: list[str] = []
         self._last_complete_form: int | None = None
         self._last_complete_len: int = 0
@@ -155,7 +180,9 @@ class ComposeEngine:
             if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
                 matched = self._current_family[self._last_complete_form - 1]
             else:
-                matched = self._get_standalone_char(self._last_complete_form)
+                matched = self._get_standalone_char(
+                    self._last_complete_form, self._active_standalone_layer
+                )
             trailing = self._typed_seq[self._last_complete_len:]
             return matched + "".join(key_to_typing_char(k) for k in trailing)
         trailing_text = "".join(key_to_typing_char(k) for k in self._typed_seq)
@@ -272,7 +299,11 @@ class ComposeEngine:
 
         # 3. If currently inside an active vowel sequence, try to extend it
         if self._seq_node is not None:
-            if (not shift) and (key in self._seq_node.children):
+            if self._mode == ComposeMode.PENDING_VOWEL and self._active_standalone_layer is not None:
+                layer_ok = ("shift" if shift else "normal") == self._active_standalone_layer
+            else:
+                layer_ok = not shift
+            if layer_ok and (key in self._seq_node.children):
                 node = self._seq_node.children[key]
                 self._seq_node = node
                 self._typed_seq.append(key)
@@ -282,7 +313,9 @@ class ComposeEngine:
                     if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
                         self._pending_char = self._current_family[node.form - 1]
                     else:
-                        self._pending_char = self._get_standalone_char(node.form)
+                        self._pending_char = self._get_standalone_char(
+                            node.form, self._active_standalone_layer
+                        )
                 return ComposeAction(
                     commit_text=None,
                     preedit_text=self._pending_char or None,
@@ -365,6 +398,32 @@ class ComposeEngine:
                 consumed=True,
             )
 
+        # 6.5. Standalone vowel family tables (when IDLE, before direct fallback)
+        if self._mode == ComposeMode.IDLE:
+            st_layer = "shift" if shift else "normal"
+            st_root = self._standalone_tries.get(st_layer)
+            if st_root is not None and key in st_root.children:
+                node = st_root.children[key]
+                self._mode = ComposeMode.PENDING_VOWEL
+                self._current_family = None
+                self._active_standalone_layer = st_layer
+                self._seq_node = node
+                self._typed_seq = [key]
+                if node.form is not None:
+                    self._last_complete_form = node.form
+                    self._last_complete_len = 1
+                    self._pending_char = self._get_standalone_char(node.form, st_layer)
+                else:
+                    self._last_complete_form = None
+                    self._last_complete_len = 0
+                    self._pending_char = ""
+                return ComposeAction(
+                    commit_text=None,
+                    preedit_text=self._pending_char or None,
+                    restart_timer=True,
+                    consumed=True,
+                )
+
         # 6. Handle Direct Entry key press (punctuation, digits, Shift+E)
         if direct_char is not None:
             if self._mode == ComposeMode.IDLE:
@@ -436,8 +495,12 @@ class ComposeEngine:
 
         return ComposeAction(consumed=False)
 
-    def _get_standalone_char(self, order: int) -> str:
+    def _get_standalone_char(self, order: int, layer: str | None = None) -> str:
         idx = order - 1
+        if layer is not None and layer in self._standalone_families:
+            fam = self._standalone_families[layer]
+            if 0 <= idx < len(fam):
+                return fam[idx]
         if 0 <= idx < len(self._standalone_vowels):
             return self._standalone_vowels[idx]
         return ""

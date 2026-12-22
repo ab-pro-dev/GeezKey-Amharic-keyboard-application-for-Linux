@@ -27,6 +27,7 @@ from geezkey.app.letter_picker_dialog import (
     SingleLetterPickerDialog,
 )
 from geezkey.core.config_manager import ConfigManager
+from geezkey.core.standalone_tables import STANDALONE_FORMS
 from geezkey.core.v2_editor import (
     KEY_LABEL_MAP,
     V2LayoutEditSession,
@@ -1313,8 +1314,12 @@ class AssignmentsPage(Gtk.Box):
     def _build_vowel_keys_card(self) -> Gtk.Widget:
         """Build the Vowel keys configuration card below the keyboard chart."""
         self._updating_vowel_ui = False
+        self._vowel_table_mode = "consonants"
         self._vowel_row_widgets: dict[
-            int, tuple[Gtk.Widget, Gtk.DropDown, Gtk.Label, Gtk.Label, list[str]]
+            int, tuple[Gtk.Widget, list[Gtk.DropDown], Gtk.Label, Gtk.Label, list[str]]
+        ] = {}
+        self._standalone_row_widgets: dict[
+            int, tuple[Gtk.Widget, list[Gtk.DropDown], Gtk.Label, Gtk.Label, list[str]]
         ] = {}
 
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1341,18 +1346,53 @@ class AssignmentsPage(Gtk.Box):
         header_flow.append(btn_reset_vowels)
         card.append(header_flow)
 
-        desc_lbl = Gtk.Label(
+        # Table selector: Consonants / Plain vowels / Shift vowels (wraps cleanly at 360px)
+        mode_flow = Gtk.FlowBox()
+        mode_flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        mode_flow.set_max_children_per_line(4)
+        mode_flow.set_min_children_per_line(1)
+        mode_flow.set_column_spacing(6)
+        mode_flow.set_row_spacing(6)
+        mode_flow.set_halign(Gtk.Align.START)
+
+        mode_lbl = Gtk.Label(label="Table for:", halign=Gtk.Align.START)
+        mode_lbl.add_css_class("heading")
+        mode_lbl.set_valign(Gtk.Align.CENTER)
+        mode_flow.append(mode_lbl)
+
+        self._vowel_mode_buttons: dict[str, Gtk.ToggleButton] = {}
+        first_btn: Gtk.ToggleButton | None = None
+        for mode_id, mode_title in (
+            ("consonants", "Consonants"),
+            ("normal", "Plain vowels"),
+            ("shift", "Shift vowels"),
+        ):
+            tbtn = Gtk.ToggleButton(label=mode_title)
+            if first_btn is None:
+                first_btn = tbtn
+                tbtn.set_active(True)
+            else:
+                tbtn.set_group(first_btn)
+            tbtn.connect(
+                "toggled",
+                lambda b, m=mode_id: self._on_vowel_table_mode_toggled(m) if b.get_active() else None,
+            )
+            mode_flow.append(tbtn)
+            self._vowel_mode_buttons[mode_id] = tbtn
+        card.append(mode_flow)
+
+        self._vowel_desc_lbl = Gtk.Label(
             label="Choose a 1-to-3-key sequence for each vowel form. Form 6 is always the consonant alone.",
             halign=Gtk.Align.START,
         )
-        desc_lbl.add_css_class("dim-label")
-        desc_lbl.set_wrap(True)
-        card.append(desc_lbl)
+        self._vowel_desc_lbl.add_css_class("dim-label")
+        self._vowel_desc_lbl.set_wrap(True)
+        card.append(self._vowel_desc_lbl)
 
         option_values: list[str] = [NONE_SENTINEL] + list(ASSIGNABLE_VOWEL_KEYS)
         option_labels: list[str] = ["None"] + [key_to_short_label(k) for k in ASSIGNABLE_VOWEL_KEYS]
 
-        rows_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self._vowel_consonant_rows_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         for form_num in EDITABLE_VOWEL_FORMS:
             row_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
 
@@ -1400,7 +1440,7 @@ class AssignmentsPage(Gtk.Box):
                 dropdowns.append(dd)
 
             row_box.append(dd_flow)
-            rows_box.append(row_box)
+            self._vowel_consonant_rows_box.append(row_box)
             self._vowel_row_widgets[form_num] = (
                 row_box,
                 dropdowns,
@@ -1409,13 +1449,133 @@ class AssignmentsPage(Gtk.Box):
                 option_values,
             )
 
-        card.append(rows_box)
+        card.append(self._vowel_consonant_rows_box)
+
+        # Standalone vowel-family panel (for Plain vowels and Shift vowels)
+        self._standalone_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self._standalone_panel.set_visible(False)
+
+        self._standalone_empty_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        empty_lbl = Gtk.Label(
+            label="This layout does not have a customizable table for this layer yet.",
+            halign=Gtk.Align.START,
+        )
+        empty_lbl.add_css_class("dim-label")
+        empty_lbl.set_wrap(True)
+        self._standalone_empty_box.append(empty_lbl)
+        btn_add_table = Gtk.Button(label="Add table")
+        btn_add_table.set_halign(Gtk.Align.START)
+        btn_add_table.connect("clicked", lambda _: self._on_add_standalone_table_clicked())
+        self._standalone_empty_box.append(btn_add_table)
+        self._standalone_panel.append(self._standalone_empty_box)
+
+        self._standalone_editor_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+        fam_flow = Gtk.FlowBox()
+        fam_flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        fam_flow.set_max_children_per_line(3)
+        fam_flow.set_min_children_per_line(1)
+        fam_flow.set_column_spacing(8)
+        fam_flow.set_row_spacing(6)
+        fam_flow.set_hexpand(True)
+
+        fam_title = Gtk.Label(label="Family:", halign=Gtk.Align.START)
+        fam_title.add_css_class("heading")
+        fam_flow.append(fam_title)
+
+        self._standalone_family_lbl = Gtk.Label(label="", halign=Gtk.Align.START)
+        self._standalone_family_lbl.add_css_class("ethiopic")
+        self._standalone_family_lbl.set_wrap(True)
+        fam_flow.append(self._standalone_family_lbl)
+
+        btn_change_fam = Gtk.Button(label="Change family...")
+        btn_change_fam.set_halign(Gtk.Align.END)
+        btn_change_fam.connect("clicked", lambda _: self._on_change_standalone_family_clicked())
+        fam_flow.append(btn_change_fam)
+        self._standalone_editor_box.append(fam_flow)
+
+        for form_num in STANDALONE_FORMS:
+            row_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+
+            top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            top_bar.set_valign(Gtk.Align.CENTER)
+
+            form_lbl = Gtk.Label(label=f"Form {form_num}", halign=Gtk.Align.START)
+            form_lbl.set_width_chars(6)
+            form_lbl.set_xalign(0.0)
+            form_lbl.add_css_class("heading")
+            top_bar.append(form_lbl)
+
+            ex_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+            ex_box.set_valign(Gtk.Align.CENTER)
+            ex_box.set_hexpand(True)
+            ex_box.set_halign(Gtk.Align.END)
+
+            ex_latin = Gtk.Label(label="", halign=Gtk.Align.END)
+            ex_latin.add_css_class("dim-label")
+            ex_ethiopic = Gtk.Label(label="", halign=Gtk.Align.START)
+            ex_ethiopic.add_css_class("ethiopic")
+            ex_box.append(ex_latin)
+            ex_box.append(ex_ethiopic)
+            top_bar.append(ex_box)
+            row_box.append(top_bar)
+
+            dd_flow = Gtk.FlowBox()
+            dd_flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            dd_flow.set_max_children_per_line(3)
+            dd_flow.set_min_children_per_line(1)
+            dd_flow.set_column_spacing(6)
+            dd_flow.set_row_spacing(4)
+            dd_flow.set_halign(Gtk.Align.START)
+
+            dropdowns: list[Gtk.DropDown] = []
+            for pos in range(3):
+                model = Gtk.StringList.new(option_labels)
+                dd = Gtk.DropDown(model=model)
+                dd.set_valign(Gtk.Align.CENTER)
+                dd.connect(
+                    "notify::selected",
+                    lambda _dd, _pspec, fn=form_num: self._on_standalone_dropdown_changed(fn),
+                )
+                dd_flow.append(dd)
+                dropdowns.append(dd)
+
+            row_box.append(dd_flow)
+            self._standalone_editor_box.append(row_box)
+            self._standalone_row_widgets[form_num] = (
+                row_box,
+                dropdowns,
+                ex_latin,
+                ex_ethiopic,
+                option_values,
+            )
+
+        self._standalone_panel.append(self._standalone_editor_box)
+        card.append(self._standalone_panel)
+
         self._refresh_vowel_keys_card()
         return card
+
+    def _on_vowel_table_mode_toggled(self, mode: str) -> None:
+        self._vowel_table_mode = mode
+        self._refresh_vowel_keys_card()
 
     def _refresh_vowel_keys_card(self) -> None:
         if not hasattr(self, "_vowel_row_widgets"):
             return
+        mode = getattr(self, "_vowel_table_mode", "consonants")
+        is_consonants = mode == "consonants"
+        if hasattr(self, "_vowel_desc_lbl"):
+            self._vowel_desc_lbl.set_visible(is_consonants)
+        if hasattr(self, "_vowel_consonant_rows_box"):
+            self._vowel_consonant_rows_box.set_visible(is_consonants)
+        if hasattr(self, "_standalone_panel"):
+            self._standalone_panel.set_visible(not is_consonants)
+
+        if not is_consonants:
+            self._refresh_standalone_panel(mode)
+            return
+
         self._updating_vowel_ui = True
         try:
             seqs = self.v2_session.get_vowel_sequences()
@@ -1453,6 +1613,165 @@ class AssignmentsPage(Gtk.Box):
                     ex_ethiopic.set_text(eth_char)
         finally:
             self._updating_vowel_ui = False
+
+    def _refresh_standalone_panel(self, layer: str) -> None:
+        if not hasattr(self, "_standalone_row_widgets"):
+            return
+        table = self.v2_session.get_standalone_table(layer)
+        has_table = table is not None
+        self._standalone_empty_box.set_visible(not has_table)
+        self._standalone_editor_box.set_visible(has_table)
+        if not has_table or table is None:
+            return
+
+        self._updating_vowel_ui = True
+        try:
+            fam = table.get("family", [])
+            self._standalone_family_lbl.set_text("  ".join(str(x) for x in fam))
+            raw_seqs = table.get("sequences", {})
+            prefix = "Shift + " if layer == "shift" else ""
+
+            for form_num, (
+                _row_box,
+                dropdowns,
+                ex_latin,
+                ex_ethiopic,
+                option_values,
+            ) in self._standalone_row_widgets.items():
+                seq = raw_seqs.get(str(form_num), [])
+                if not isinstance(seq, list):
+                    seq = []
+                for pos, dd in enumerate(dropdowns):
+                    val = seq[pos] if pos < len(seq) else NONE_SENTINEL
+                    if val in option_values:
+                        dd.set_selected(option_values.index(val))
+                    else:
+                        dd.set_selected(0)
+                    dd.set_sensitive(pos == 0 or pos <= len(seq))
+
+                if not seq:
+                    ex_latin.set_text("Unassigned")
+                    ex_ethiopic.set_text("")
+                else:
+                    eth_char = fam[form_num - 1] if len(fam) == 7 else ""
+                    keys_str = " + ".join(prefix + key_to_typing_char(k) for k in seq)
+                    ex_latin.set_text(f"{keys_str} =")
+                    ex_ethiopic.set_text(eth_char)
+        finally:
+            self._updating_vowel_ui = False
+
+    def _on_add_standalone_table_clicked(self) -> None:
+        mode = getattr(self, "_vowel_table_mode", "consonants")
+        if mode not in ("normal", "shift"):
+            return
+        ok, msg = self.v2_session.add_standalone_table(mode)
+        if ok:
+            self._v2_refresh_all()
+            self._show_banner(msg, is_error=False)
+        else:
+            self._show_banner(msg, is_error=True)
+
+    def _on_change_standalone_family_clicked(self) -> None:
+        mode = getattr(self, "_vowel_table_mode", "consonants")
+        if mode not in ("normal", "shift"):
+            return
+        win = self.get_root() if hasattr(self, "get_root") else None
+        parent_win = win if isinstance(win, Gtk.Window) else None
+
+        def _on_picked(forms: list[str]) -> None:
+            ok, msg = self.v2_session.set_standalone_family(mode, list(forms))
+            if ok:
+                self._v2_refresh_all()
+            else:
+                self._show_banner(msg, is_error=True)
+
+        try:
+            dialog = FamilyPickerDialog(
+                parent_window=parent_win,
+                on_select=_on_picked,
+            )
+            dialog.connect("destroy", lambda _: self._v2_refresh_all())
+            dialog.present()
+        except Exception as exc:
+            logger.exception("Failed to open FamilyPickerDialog: %s", exc)
+            self._show_banner(
+                f"Could not open the letter picker ({type(exc).__name__}).",
+                is_error=True,
+            )
+
+    def _on_standalone_dropdown_changed(self, form_num: int) -> None:
+        if getattr(self, "_updating_vowel_ui", False):
+            return
+        mode = getattr(self, "_vowel_table_mode", "consonants")
+        if mode not in ("normal", "shift"):
+            return
+        row_tuple = self._standalone_row_widgets.get(form_num)
+        if not row_tuple:
+            return
+        _, dropdowns, _, _, option_values = row_tuple
+
+        new_seq: list[str] = []
+        for dd in dropdowns:
+            idx = dd.get_selected()
+            if idx <= 0 or idx >= len(option_values):
+                break
+            new_seq.append(option_values[idx])
+
+        ok, msg, conflict_form = self.v2_session.set_standalone_sequence(
+            mode, form_num, new_seq or None, allow_swap=False
+        )
+        if ok:
+            self._v2_refresh_all()
+            return
+        if conflict_form is not None:
+            self._show_swap_standalone_dialog(mode, form_num, conflict_form, new_seq)
+            return
+        self._show_banner(msg, is_error=True)
+        self._refresh_vowel_keys_card()
+
+    def _show_swap_standalone_dialog(
+        self, layer: str, form_num: int, conflict_form: int, target_seq: list[str]
+    ) -> None:
+        win = self.get_root() if hasattr(self, "get_root") else None
+        parent_win = win if isinstance(win, Gtk.Window) else None
+        seq_lbl = " + ".join(key_to_short_label(k) for k in target_seq)
+        heading = f"Swap Form {form_num} and Form {conflict_form}?"
+        body = (
+            f"Sequence {seq_lbl} is already used for Form {conflict_form}. "
+            f"Do you want to swap them?"
+        )
+
+        def do_swap() -> None:
+            ok, msg, _ = self.v2_session.set_standalone_sequence(
+                layer, form_num, target_seq, allow_swap=True
+            )
+            if ok:
+                self._v2_refresh_all()
+            else:
+                self._show_banner(msg, is_error=True)
+                self._refresh_vowel_keys_card()
+
+        def do_cancel() -> None:
+            self._refresh_vowel_keys_card()
+
+        if HAS_ADW and hasattr(Adw, "AlertDialog") and parent_win:
+            dialog = Adw.AlertDialog(heading=heading, body=body)
+            dialog.add_response("cancel", "Cancel")
+            dialog.add_response("swap", "Swap")
+            dialog.set_response_appearance("swap", Adw.ResponseAppearance.SUGGESTED)
+            dialog.set_default_response("cancel")
+            dialog.set_close_response("cancel")
+
+            def on_response(_dialog: Adw.AlertDialog, response: str) -> None:
+                if response == "swap":
+                    do_swap()
+                else:
+                    do_cancel()
+
+            dialog.connect("response", on_response)
+            dialog.present(parent_win)
+        else:
+            do_swap()
 
     def _jump_to_vowel_row(self, form_num: int) -> None:
         if not hasattr(self, "_vowel_row_widgets"):

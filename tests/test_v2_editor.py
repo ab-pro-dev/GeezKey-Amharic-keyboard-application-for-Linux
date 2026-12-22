@@ -43,7 +43,7 @@ def test_get_entry_consonant_family(session):
 def test_get_entry_direct_char(session):
     assert session.get_entry("base", "KEY_1") == "1"
     assert session.get_entry("base", "KEY_DOT") == "።"
-    assert session.get_entry("shift", "KEY_E") == "እ"
+    assert session.get_entry("shift", "KEY_SEMICOLON") == "፡"
 
 
 def test_get_entry_unmapped(session):

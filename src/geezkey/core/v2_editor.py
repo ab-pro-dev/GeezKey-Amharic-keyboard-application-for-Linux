@@ -25,6 +25,12 @@ from geezkey.core.consonant_sequences import (
     update_consonant_sequence as _update_consonant_sequence,
 )
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
+from geezkey.core.standalone_tables import (
+    add_standalone_table as _add_standalone_table,
+    get_standalone_table as _get_standalone_table,
+    set_standalone_family as _set_standalone_family,
+    set_standalone_sequence as _set_standalone_sequence,
+)
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS
 from geezkey.core.vowels import (
     get_all_vowel_keys as _get_all_vowel_keys,
@@ -417,6 +423,10 @@ class V2LayoutEditSession:
             self._current.pop("vowel_sequences", None)
         if "standalone_vowels" in self._default:
             self._current["standalone_vowels"] = copy.deepcopy(self._default["standalone_vowels"])
+        if "standalone_tables" in self._default:
+            self._current["standalone_tables"] = copy.deepcopy(self._default["standalone_tables"])
+        else:
+            self._current.pop("standalone_tables", None)
         _reset_consonant_sequences(self._current, self._default)
 
         return True, "Reset all key assignments to default"
@@ -474,8 +484,33 @@ class V2LayoutEditSession:
         return _set_vowel_sequence(self._current, form, seq, allow_swap=allow_swap)
 
     def reset_vowel_keys(self) -> tuple[bool, str]:
-        """Reset vowel sequences back to bundled default values."""
-        return _reset_vowel_keys(self._current, self._default)
+        """Reset vowel sequences and standalone tables back to bundled default values."""
+        ok, msg = _reset_vowel_keys(self._current, self._default)
+        if "standalone_tables" in self._default:
+            self._current["standalone_tables"] = copy.deepcopy(self._default["standalone_tables"])
+        else:
+            self._current.pop("standalone_tables", None)
+        return ok, msg
+
+    def get_standalone_table(self, layer: str) -> dict[str, Any] | None:
+        """Return standalone vowel table for 'normal' or 'shift', or None."""
+        return _get_standalone_table(self._current, layer)
+
+    def add_standalone_table(self, layer: str) -> tuple[bool, str]:
+        """Add the default standalone vowel table for 'normal' or 'shift'."""
+        return _add_standalone_table(self._current, layer)
+
+    def set_standalone_family(self, layer: str, family: list[str]) -> tuple[bool, str]:
+        """Update the 7-character family for a standalone vowel table."""
+        return _set_standalone_family(self._current, layer, family)
+
+    def set_standalone_sequence(
+        self, layer: str, form: int, seq: list[str] | None, allow_swap: bool = False
+    ) -> tuple[bool, str, int | None]:
+        """Assign, unassign, or swap a sequence in a standalone vowel table."""
+        return _set_standalone_sequence(
+            self._current, layer, form, seq, allow_swap=allow_swap
+        )
 
     def get_vowel_example_consonant(self) -> tuple[str, list[str]] | None:
         """Return (typing_char, 7_forms) for live vowel examples."""

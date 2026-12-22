@@ -45,7 +45,7 @@ def test_build_keyboard_rows_with_v2_layout(v2_layout_data):
     }
     assert key_map["KEY_B"]["base_char"] == "በ"
     assert key_map["KEY_DOT"]["base_char"] == "።"
-    assert key_map["KEY_E"]["shift_char"] == "እ"
+    assert key_map["KEY_SEMICOLON"]["shift_char"] == "፡"
 
 
 def test_layout_edit_session_v2_refuses_editing(v2_layout_data):
