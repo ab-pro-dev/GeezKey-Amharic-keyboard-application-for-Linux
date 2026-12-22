@@ -263,6 +263,7 @@ class GeezKeyEngine(IBus.Engine):
         self._timeout_source_id: int | None = None
         self._keycode_offset: int | None = None
         self._preedit_visible: bool = False
+        self._consume_backspace_release: bool = False
         self.layout_data: dict[str, Any] | None = None
 
         if config_dir is not None:
@@ -356,6 +357,7 @@ class GeezKeyEngine(IBus.Engine):
 
     def _commit_and_clear_pending(self) -> None:
         self._cancel_timer()
+        self._consume_backspace_release = False
         engine = self.compose_engine or GeezKeyEngine.compose_engine
         if engine is not None and getattr(engine, "has_pending", False):
             action = engine.commit_pending()
@@ -504,22 +506,28 @@ class GeezKeyEngine(IBus.Engine):
         return evdev_code, key_name
 
     def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
-        # Ignore key release events
-        if state & IBus.ModifierType.RELEASE_MASK:
-            return False
-
         engine = self.compose_engine or GeezKeyEngine.compose_engine
         if engine is None:
             return False
 
         evdev_code, key_name = self._resolve_evdev_and_key_name(keyval, keycode)
+        is_backspace = evdev_code == 14 or keyval == getattr(IBus, "KEY_BackSpace", 0xFF08)
+
+        # Ignore key release events, except Backspace release when its press was consumed
+        if state & IBus.ModifierType.RELEASE_MASK:
+            if is_backspace and getattr(self, "_consume_backspace_release", False):
+                self._consume_backspace_release = False
+                return True
+            return False
 
         # Backspace handling: evdev keycode 14 or IBus.KEY_BackSpace
-        if evdev_code == 14 or keyval == getattr(IBus, "KEY_BackSpace", 0xFF08):
+        if is_backspace:
             if getattr(engine, "has_pending", False):
                 action = engine.on_backspace()
                 self._apply_action(action)
+                self._consume_backspace_release = bool(action.consumed)
                 return action.consumed
+            self._consume_backspace_release = False
             return False
 
         # Escape handling: evdev keycode 1 or IBus.KEY_Escape
