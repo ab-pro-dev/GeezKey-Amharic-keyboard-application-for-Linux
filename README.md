@@ -5,7 +5,7 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 ## Features
 
 - **IBus Input Engine**: System-wide input method (`geezkey`) integrating with the desktop's standard input source selector.
-- **Natural Vowel & Consonant Sequences**: Intuitive Amharic typing combining consonant keys (including digraphs/trigraphs such as `ch` → ቸ and `ts` → ፀ, plus a configurable break key `'`) with customizable 1–3 key vowel sequences (default: `e`, `u`, `i`, `a`, `ee`, `o`) within a configurable wait time.
+- **Natural Vowel & Consonant Sequences**: Intuitive Amharic typing combining consonant keys (including digraphs/trigraphs such as `ch` → ቸ and `ts` → ፀ, plus a configurable break key `'`) with customizable 1–3 key vowel sequences (default: `e`, `u`, `i`, `a`, `ee`, `o`) and customizable standalone vowel-family tables (`አ` on plain vowel keys, `ዐ` on Shift vowel keys) within a configurable wait time.
 - **Customizable Labialized Letter Shortcuts**: Type 25 labialized characters (`ኋ`, `ሏ`, `ሟ`, `ጓ`, etc.) with `Ctrl+Shift+<key>` (or `Ctrl+Shift+Alt+<key>`) and customize them on the Shortcuts page.
 - **Key Assignments Editor**: Visual keyboard layout editor for Normal and Shift layers with 7-form family tiles, letter picker with search by sound, Vowel keys sequence editor, Consonant sequences editor, sticky bottom Save bar (`Ctrl+S`), and duplicate-family warnings.
 - **Desktop Application**: Responsive GTK 4 / Libadwaita interface (360 px to 1400+ px) with system light/dark theme tracking, Home Quick guide and Try it box, layout creation/import/export/delete, compose wait time number box, and startup configuration.
@@ -16,7 +16,7 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 Download the Debian package (`.deb`) from the releases page and install it using `apt`:
 
 ```bash
-sudo apt install ./geezkey_1.2.0~rc1-1_all.deb
+sudo apt install ./geezkey_1.2.0.rc3-1_all.deb
 ```
 
 For detailed setup and upgrade instructions, see the [Installation Guide](docs/installation.md).
@@ -30,6 +30,7 @@ For detailed setup and upgrade instructions, see the [Installation Guide](docs/i
    - Type `h` then `a` to produce `ሃ`.
    - Type `h` then `e` then `e` (double `e`) to produce `ሄ`, `h` alone (or wait for timeout) to produce `ህ`, and `h` then `o` to produce `ሆ`.
    - To type the word "selam" (`ሰላም`), type `s` + `e` (`ሰ`), `l` + `a` (`ላ`), and `m` alone (`ም`).
+   - With no consonant pending, plain vowel keys type the `አ` family (`e`=`አ`, `u`=`ኡ`, `i`=`ኢ`, `a`=`ኣ`, `ee`=`ኤ`, `aa`=`እ`, `o`=`ኦ`), and Shift+vowel keys type the `ዐ` family (`Shift+e`=`ዐ`, `Shift+u`=`ዑ`, `Shift+i`=`ዒ`, `Shift+a`=`ዓ`, `Shift+e Shift+e`=`ዔ`, `Shift+a Shift+a`=`ዕ`, `Shift+o`=`ዖ`). Both tables are customizable under **Key Assignments > Vowel keys** (**Change family...** / **Add table**).
 4. **Manage layouts & preferences**: Open the **GeezKey** application from your application menu or terminal (`geezkey`) to customize key assignments, adjust wait time, or import layouts.
 
 ## Tested Environments

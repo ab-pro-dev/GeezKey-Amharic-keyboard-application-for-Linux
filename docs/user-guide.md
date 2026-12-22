@@ -28,15 +28,28 @@ To type the word **"selam"** (**ሰላም**):
 3. Press `m` alone and press space or type the next word -> produces **ም** (6th form of M family).
 Result: **ሰላም**
 
-### Standalone Vowels
-When a vowel key is pressed without any preceding consonant, it produces the standalone vowel family:
+### Standalone Vowels (Two Editable Families)
+When a vowel key is pressed without any preceding consonant, GeezKey uses two customizable standalone vowel-family tables:
+
+**Plain vowel keys (`አ` family, Normal layer):**
 - `e` alone -> **አ** (1st form)
 - `u` alone -> **ኡ** (2nd form)
 - `i` alone -> **ኢ** (3rd form)
 - `a` alone -> **ኣ** (4th form)
 - `e` + `e` (double `e`) -> **ኤ** (5th form)
-- `Shift+E` -> **እ** (6th form, direct key on the Shift layer)
+- `a` + `a` (double `a`) -> **እ** (6th form)
 - `o` alone -> **ኦ** (7th form)
+
+**Shift + vowel keys (`ዐ` family, Shift layer):**
+- `Shift+e` -> **ዐ** (1st form)
+- `Shift+u` -> **ዑ** (2nd form)
+- `Shift+i` -> **ዒ** (3rd form)
+- `Shift+a` -> **ዓ** (4th form)
+- `Shift+e` `Shift+e` -> **ዔ** (5th form)
+- `Shift+a` `Shift+a` -> **ዕ** (6th form)
+- `Shift+o` -> **ዖ** (7th form)
+
+Existing layouts without `standalone_tables` keep their previous behavior (including `Shift+E` -> **እ**) until you add a table in Key Assignments.
 
 ### Timing, Cancelling, and Finishing
 - **Preedit Display**: Pending letters are shown underlined in applications that support inline preedit; in an application that does not, the letter simply appears when it is finished.
@@ -86,7 +99,7 @@ An interactive visual editor for customizing the active keyboard layout:
   - Click **Save** to write your changes to the layout JSON file. The engine reloads changes automatically on your next keystroke or focus.
   - Click **Discard Changes** to revert unsaved in-memory edits.
 - **Duplicate Warnings**: A non-blocking banner warns if a consonant family is assigned to multiple keys simultaneously.
-- **Fixed Vowel Keys**: The vowel keys (`A`, `U`, `I`, `E`, `O`) are fixed in this version and cannot be reassigned in the editor.
+- **Vowel Keys Card**: Switch **Table for:** between **Consonants**, **Plain vowels**, and **Shift vowels**. For the two standalone vowel tables, view the 7-character family, click **Change family...** to pick a different Ethiopic family, and customize each form's 1-to-3-key sequence. If an older layout does not have a table for that layer yet, click **Add table** to fill in the defaults. Use **Reset vowel keys** to restore defaults.
 
 ### 4. Shortcuts
 Explains input-source switching and lets you customize letter shortcuts:
@@ -102,7 +115,7 @@ Configures application behavior and appearance:
 - **Launch on Login**: Enables or disables background startup by managing `~/.config/autostart/geezkey.desktop`.
 
 ### 6. About
-Displays version information (`1.2.0rc1`), application description, MIT license reference, and links to documentation and the source repository.
+Displays version information (`1.2.0rc3`), application description, MIT license reference, and links to documentation and the source repository.
 
 ---
 

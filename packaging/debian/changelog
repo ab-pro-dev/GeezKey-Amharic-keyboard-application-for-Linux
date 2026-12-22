@@ -1,3 +1,13 @@
+geezkey (1.2.0~rc3-1) UNRELEASED; urgency=low
+
+  * Release candidate 1.2.0~rc3.
+  * Fix single-press Backspace immediately cancelling pending preedit
+    (consuming both press and release) with no post-cancel timeout commit.
+  * Add customizable standalone vowel-family tables for Normal (አ family)
+    and Shift (ዐ family) layers in compose engine, core editor, and UI.
+
+ -- ab-pro-dev <aberahagazi7@gmail.com>  Sun, 20 Dec 2026 15:05:00 +0300
+
 geezkey (1.2.0~rc2-1) UNRELEASED; urgency=low
 
   * Release candidate 1.2.0~rc2.

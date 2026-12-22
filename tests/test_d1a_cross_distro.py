@@ -98,7 +98,7 @@ def test_debian_control_and_pyproject_pins():
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'requires-python = ">=3.11"' in pyproject
-    assert 'version = "1.2.0rc2"' in pyproject
+    assert 'version = "1.2.0rc3"' in pyproject
 
 
 def test_preferences_hides_osk_switch_and_preserves_config(tmp_path: Path):
