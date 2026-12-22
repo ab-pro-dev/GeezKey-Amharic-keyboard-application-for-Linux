@@ -32,6 +32,50 @@
     "እ",
     "ኦ"
   ],
+  "standalone_tables": [
+    {
+      "layer": "normal",
+      "family": [
+        "አ",
+        "ኡ",
+        "ኢ",
+        "ኣ",
+        "ኤ",
+        "እ",
+        "ኦ"
+      ],
+      "sequences": {
+        "1": ["KEY_E"],
+        "2": ["KEY_U"],
+        "3": ["KEY_I"],
+        "4": ["KEY_A"],
+        "5": ["KEY_E", "KEY_E"],
+        "6": ["KEY_A", "KEY_A"],
+        "7": ["KEY_O"]
+      }
+    },
+    {
+      "layer": "shift",
+      "family": [
+        "ዐ",
+        "ዑ",
+        "ዒ",
+        "ዓ",
+        "ዔ",
+        "ዕ",
+        "ዖ"
+      ],
+      "sequences": {
+        "1": ["KEY_E"],
+        "2": ["KEY_U"],
+        "3": ["KEY_I"],
+        "4": ["KEY_A"],
+        "5": ["KEY_E", "KEY_E"],
+        "6": ["KEY_A", "KEY_A"],
+        "7": ["KEY_O"]
+      }
+    }
+  ],
   "consonant_sequences": [
     {
       "keys": [
@@ -387,16 +431,6 @@
         "ፅ",
         "ፆ"
       ],
-      "KEY_A": [
-        "ዐ",
-        "ዑ",
-        "ዒ",
-        "ዓ",
-        "ዔ",
-        "ዕ",
-        "ዖ"
-      ],
-      "KEY_E": "እ",
       "KEY_SEMICOLON": "፡",
       "KEY_SLASH": "፧"
     }

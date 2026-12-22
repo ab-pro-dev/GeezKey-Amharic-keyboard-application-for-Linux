@@ -83,7 +83,7 @@ def test_packaging_ibus_component_template():
     content = component_template.read_text(encoding="utf-8")
     assert "<exec>@BINDIR@/geezkey-engine</exec>" in content
     assert "<name>org.freedesktop.IBus.GeezKey</name>" in content
-    assert "<version>1.2.0~rc2</version>" in content
+    assert "<version>1.2.0~rc3</version>" in content
     assert "Packaging Template" in content
     assert "src/geezkey/ibus/component.xml" in content
 
@@ -111,7 +111,7 @@ def test_rendered_ibus_component_xml():
 
     ver_elem = root.find("version")
     assert ver_elem is not None
-    assert ver_elem.text == "1.2.0~rc2"
+    assert ver_elem.text == "1.2.0~rc3"
 
     engines = root.findall(".//engine/name")
     engine_names = [e.text for e in engines]

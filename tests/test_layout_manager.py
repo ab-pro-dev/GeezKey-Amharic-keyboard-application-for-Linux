@@ -512,7 +512,7 @@ def test_v2_export_layout(tmp_path: Path):
     assert exported_data.get("schema_version") == 2
     # Ensure Amharic characters remain intact
     assert "በ" in exported_data["layers"]["base"]["KEY_B"]
-    assert exported_data["layers"]["shift"]["KEY_E"] == "እ"
+    assert exported_data["layers"]["shift"]["KEY_SEMICOLON"] == "፡"
 
 
 def test_v2_import_layout_roundtrip(tmp_path: Path):
@@ -533,7 +533,7 @@ def test_v2_import_layout_roundtrip(tmp_path: Path):
     imported_data, val_res = cm.load_layout("imported_vowel")
     assert val_res.ok is True
     assert imported_data.get("schema_version") == 2
-    assert imported_data["layers"]["shift"]["KEY_E"] == "እ"
+    assert imported_data["layers"]["shift"]["KEY_SEMICOLON"] == "፡"
     assert imported_data["layers"]["base"]["KEY_B"][0] == "በ"
 
 

@@ -39,6 +39,9 @@ def v2_layout() -> dict:
     # Use the explicit legacy vowel table so existing engine tests continue
     # covering the old table alongside the new default in test_vowels.py.
     data.pop("vowel_sequences", None)
+    data.pop("standalone_tables", None)
+    data["layers"]["shift"]["KEY_E"] = "እ"
+    data["layers"]["shift"]["KEY_A"] = ["ዐ", "ዑ", "ዒ", "ዓ", "ዔ", "ዕ", "ዖ"]
     data["vowels"] = {
         "KEY_A": 1,
         "KEY_U": 2,

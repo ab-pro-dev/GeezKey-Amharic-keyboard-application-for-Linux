@@ -54,9 +54,11 @@ def test_default_typing_unchanged() -> None:
     # "selam" -> ሰላም
     assert _type_keys(eng, ["KEY_S", "KEY_E", "KEY_L", "KEY_A", "KEY_M"]) == "ሰላም"
     eng.reset()
-    # Shift+E still gives standalone 6th form እ
-    act = eng.process_key("KEY_E", shift=True)
-    assert act.commit_text == "እ"
+    # aa -> እ, Shift+E -> ዐ (standalone tables)
+    assert _type_keys(eng, ["KEY_A", "KEY_A"]) == "እ"
+    eng.reset()
+    eng.process_key("KEY_E", shift=True)
+    assert eng.on_timeout().commit_text == "ዐ"
 
 
 def test_form1_e_form4_a_form5_ee() -> None:
@@ -103,6 +105,8 @@ def test_three_key_sequence() -> None:
     session = V2LayoutEditSession(layout)
     ok, msg, _ = session.set_vowel_sequence(7, ["KEY_O", "KEY_O", "KEY_O"])
     assert ok is True, msg
+    ok_st, msg_st, _ = session.set_standalone_sequence("normal", 7, ["KEY_O", "KEY_O", "KEY_O"])
+    assert ok_st is True, msg_st
     custom = session.to_layout_dict()
 
     eng = ComposeEngine(custom)
