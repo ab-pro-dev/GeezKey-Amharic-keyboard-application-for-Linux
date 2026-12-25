@@ -58,6 +58,7 @@ def test_layout_edit_session_v2_refuses_editing(v2_layout_data):
     assert session.has_unsaved_changes() is False
 
 
+@pytest.mark.gtk
 def test_layout_page_v1_guard(test_cm):
     v1_data = {"schema_version": 1, "name": "Old", "layers": {"base": {}, "shift": {}}}
     page = LayoutPage(test_cm, layout_data=v1_data)
@@ -70,6 +71,7 @@ def test_layout_page_v1_guard(test_cm):
     assert guard_found is True
 
 
+@pytest.mark.gtk
 def test_assignments_page_v1_guard(tmp_path: Path):
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
@@ -87,6 +89,7 @@ def test_assignments_page_v1_guard(tmp_path: Path):
     assert guard_found is True
 
 
+@pytest.mark.gtk
 def test_layout_page_v2_renders_adw(test_cm, v2_layout_data):
     if not HAS_ADW_REAL:
         pytest.skip("Adw not available")
@@ -109,6 +112,7 @@ def test_layout_page_v2_renders_adw(test_cm, v2_layout_data):
     assert page.is_v2 is True
 
 
+@pytest.mark.gtk
 def test_assignments_page_v2_adw(test_cm):
     if not HAS_ADW_REAL:
         pytest.skip("Adw not available")
@@ -145,6 +149,7 @@ def test_assignments_page_v2_adw(test_cm):
     assert fixed_note_found is False
 
 
+@pytest.mark.gtk
 def test_assignments_page_v2_gtk_fallback(test_cm, monkeypatch):
     import geezkey.app.assignments_page as ap_mod
     monkeypatch.setattr(ap_mod, "HAS_ADW", False)

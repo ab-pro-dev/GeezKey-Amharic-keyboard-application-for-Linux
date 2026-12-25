@@ -141,10 +141,6 @@ def _run_case(case_name: str, repo_dir: Path) -> tuple[bool, str]:
         env["PYTHONPATH"] = str(repo_dir / "src")
         env["PYTHONFAULTHANDLER"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
-        if "GDK_BACKEND" not in env:
-            env["GDK_BACKEND"] = "broadway"
-        if "BROADWAY_DISPLAY" not in env:
-            env["BROADWAY_DISPLAY"] = ":9"
 
         cmd = [
             sys.executable,

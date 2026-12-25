@@ -42,6 +42,7 @@ def test_get_v2_key_shortcuts_formula(test_cm: ConfigManager) -> None:
     assert shortcuts == ["b+e", "b+u", "b+i", "b+a", "b+e+e", "b", "b+o"]
 
 
+@pytest.mark.gtk
 def test_key_states_classes(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
 
@@ -79,6 +80,7 @@ def test_key_states_classes(test_cm: ConfigManager) -> None:
     assert "key-empty" in btn_shift_b.get_css_classes()
 
 
+@pytest.mark.gtk
 def test_save_discard_disabled_until_dirty(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
     assert page.btn_save.get_sensitive() is False
@@ -102,6 +104,7 @@ def test_save_discard_disabled_until_dirty(test_cm: ConfigManager) -> None:
     assert page.unsaved_indicator.get_visible() is False
 
 
+@pytest.mark.gtk
 def test_editor_card_title_badge_tiles(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
 
@@ -133,6 +136,7 @@ def test_editor_card_title_badge_tiles(test_cm: ConfigManager) -> None:
     assert tile_chars == ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"]
 
 
+@pytest.mark.gtk
 def test_fixed_vowel_key_click(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
     # Click vowel KEY_A -> jumps to Vowel keys card row, does not open consonant editor
@@ -142,6 +146,7 @@ def test_fixed_vowel_key_click(test_cm: ConfigManager) -> None:
     assert page.vowel_keys_card.get_visible() is True
 
 
+@pytest.mark.gtk
 def test_key_label_font_sizes_never_below_minimums(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
 
@@ -165,6 +170,7 @@ def test_key_label_font_sizes_never_below_minimums(test_cm: ConfigManager) -> No
                 )
 
 
+@pytest.mark.gtk
 def test_info_card_removed_and_legend_updated(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
 
@@ -197,6 +203,7 @@ def test_info_card_removed_and_legend_updated(test_cm: ConfigManager) -> None:
     assert not any("Fixed in vowel mode" in lbl for lbl in all_labels)
 
 
+@pytest.mark.gtk
 def test_empty_state_card_placement(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
     # Empty state card should be START aligned with no vexpand
@@ -204,6 +211,7 @@ def test_empty_state_card_placement(test_cm: ConfigManager) -> None:
     assert page.v2_placeholder.get_vexpand() is False
 
 
+@pytest.mark.gtk
 def test_fixed_vowel_key_lock_icon(test_cm: ConfigManager) -> None:
     page = AssignmentsPage(test_cm, layout_key="vowel")
     btn_a, _, lbl_a = page._key_button_map["KEY_A"]

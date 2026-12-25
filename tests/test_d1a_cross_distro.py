@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import pytest
 import subprocess
 import sys
 
@@ -40,6 +41,7 @@ def test_missing_adw_exits_with_friendly_message():
     assert "Please install libadwaita" in (proc.stderr + proc.stdout)
 
 
+@pytest.mark.gtk
 def test_home_page_delete_without_adw_has_no_name_error(tmp_path: Path, monkeypatch):
     """HomePage delete confirmation and toast work cleanly without NameError if Adw is absent."""
     from types import SimpleNamespace
@@ -101,6 +103,7 @@ def test_debian_control_and_pyproject_pins():
     assert 'version = "1.2.0rc3"' in pyproject
 
 
+@pytest.mark.gtk
 def test_preferences_hides_osk_switch_and_preserves_config(tmp_path: Path):
     """On-Screen Keyboard switch is hidden in Preferences UI while enable_osk stays in config."""
     from geezkey.app.preferences_page import PreferencesPage, load_preferences, save_preference

@@ -1,0 +1,41 @@
+pkgname=geezkey
+pkgver=1.2.0rc3
+pkgrel=1
+pkgdesc="Customizable Amharic keyboard for Linux"
+arch=('any')
+url="https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux"
+license=('MIT')
+depends=('python' 'python-gobject' 'gtk4' 'libadwaita' 'ibus' 'noto-fonts')
+makedepends=('python-build' 'python-installer' 'python-setuptools')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    python -m build --wheel --no-isolation
+}
+
+package() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    python -m installer --destdir="${pkgdir}" dist/*.whl
+
+    install -D -m 644 packaging/ibus/geezkey.xml.in \
+        "${pkgdir}/usr/share/ibus/component/geezkey.xml"
+    sed -i 's|@BINDIR@|/usr/bin|g' \
+        "${pkgdir}/usr/share/ibus/component/geezkey.xml"
+
+    install -D -m 644 packaging/org.geezkey.GeezKey.desktop \
+        "${pkgdir}/usr/share/applications/org.geezkey.GeezKey.desktop"
+    install -D -m 644 packaging/icons/geezkey.png \
+        "${pkgdir}/usr/share/pixmaps/geezkey.png"
+    install -D -m 644 packaging/icons/org.geezkey.GeezKey.png \
+        "${pkgdir}/usr/share/pixmaps/org.geezkey.GeezKey.png"
+
+    for icon in packaging/icons/hicolor/*/apps/*.png; do
+        install -D -m 644 "$icon" \
+            "${pkgdir}/usr/share/icons/hicolor/${icon#packaging/icons/hicolor/}"
+    done
+
+    install -D -m 644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

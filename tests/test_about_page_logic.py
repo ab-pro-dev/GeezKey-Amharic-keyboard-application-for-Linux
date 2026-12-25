@@ -1,6 +1,7 @@
 """Unit tests for About page logic and version extraction."""
 
 from pathlib import Path
+import pytest
 
 from geezkey.app.about_page import (
     APP_DESCRIPTION,
@@ -59,6 +60,7 @@ def test_about_constants():
     assert LICENSE_NAME == "MIT"
 
 
+@pytest.mark.gtk
 def test_get_app_logo_image():
     """Verify get_app_logo_image returns a valid Gtk.Image with requested size."""
     import gi
@@ -71,6 +73,7 @@ def test_get_app_logo_image():
     assert img.get_pixel_size() == 128
 
 
+@pytest.mark.gtk
 def test_about_page_instantiation():
     """Verify AboutPage instantiates cleanly without exceptions."""
     from geezkey.app.about_page import AboutPage

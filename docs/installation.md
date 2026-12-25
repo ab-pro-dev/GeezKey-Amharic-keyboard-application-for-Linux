@@ -26,6 +26,23 @@ This installs:
 - `/usr/share/ibus/component/geezkey.xml` — System IBus component registration
 - `/usr/lib/python3/dist-packages/geezkey/` — Python application package, core engine, and bundled default vowel layout
 
+## Fedora and Arch packaging
+
+GeezKey also includes native package definitions for Fedora and Arch Linux:
+
+- Fedora: `packaging/fedora/geezkey.spec`
+- Arch and Arch-based distributions: `packaging/arch/PKGBUILD`
+
+These definitions install the same console entry points, desktop launcher, icons,
+and IBus component as the Debian package. They are intended to be built from a
+release source archive and still require IBus to be enabled in the user's desktop
+session.
+
+Fedora packages use `python3-gobject`, `python3-ibus`, `gtk4`, `libadwaita`, and
+`ibus`. Arch packages use `python-gobject`, `gtk4`, `libadwaita`, and `ibus`.
+Package names are distribution-specific; do not copy the Debian dependency names
+to another distribution.
+
 ## Upgrading from Older Versions (such as 1.0.0-rc1)
 
 To upgrade an existing installation:
@@ -47,6 +64,40 @@ To upgrade an existing installation:
    - **Your existing v1 layout files remain completely untouched on disk.**
    - The engine automatically translates legacy v1 layout files in memory, so custom legacy files remain readable if needed, although the graphical editor exclusively manages modern v2 vowel layouts.
 
+## Registering a manual installation
+
+Native packages already install the component XML. For a manual installation,
+run the matching command from the source checkout after installing
+`geezkey-engine`. The helper checks the executable and refuses to overwrite
+an existing XML file.
+
+| Engine location | Command |
+| --- | --- |
+| `~/.local/bin/geezkey-engine` | `python3 scripts/install_ibus_component.py --user` |
+| `/usr/local/bin/geezkey-engine` | `sudo python3 scripts/install_ibus_component.py --prefix /usr/local` |
+| `/usr/bin/geezkey-engine` | `sudo python3 scripts/install_ibus_component.py --prefix /usr` |
+
+The XML goes under `share/ibus/component` in the selected prefix. User installs
+respect `XDG_DATA_HOME`. Use `--component-dir /absolute/directory` for a custom
+destination. Packagers can add `--destdir /absolute/staging/root` to stage the
+XML with the final executable path.
+
+GeezKey checks conventional user and XDG data directories for the file.
+IBus may only scan its system directory by default. If the file is found but
+the engine is missing, set `IBUS_COMPONENT_PATH` in the desktop session
+environment **before IBus starts**. It replaces the search list, so retain
+the existing directories. For example, for a user install on a system using
+`/usr/share/ibus/component`, use
+
+```sh
+export IBUS_COMPONENT_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/ibus/component:${IBUS_COMPONENT_PATH:-/usr/share/ibus/component}"
+```
+
+For a local prefix, substitute `/usr/local/share/ibus/component` for the
+first directory. Avoid duplicate GeezKey registrations. Log out and back in
+after changing the session environment. Setting the variable in a terminal
+alone does not update an already running desktop daemon.
+
 ## Enabling the Engine
 
 After installing or upgrading the package, ensure the IBus daemon recognizes the component:
@@ -63,6 +114,7 @@ After installing or upgrading the package, ensure the IBus daemon recognizes the
    ibus list-engine | grep geezkey
    ```
    You should see `geezkey - GeezKey (Amharic)`.
+   Run `geezkey --diagnose` to compare the XML location with live registration.
 
 3. **Add GeezKey in Desktop Settings**:
    - In GNOME: Open **Settings** > **Keyboard**.
@@ -78,6 +130,7 @@ You can launch the configuration app in several ways:
 - **Terminal**: Run `geezkey`.
 - **Start Minimized**: Run `geezkey --minimized` (or `-m`) to start GeezKey in the background without opening the window.
 - **Install Vowel Layout via CLI**: Run `geezkey --install-vowel-layout` as an advanced option that adds the bundled vowel layout as "vowel" without opening a window.
+- **Diagnose an installation**: Run `geezkey --diagnose` to inspect the distribution, desktop session, display server, GTK/Libadwaita/IBus bindings, IBus component, and engine registration.
 
 ## Configuring Autostart
 
@@ -120,6 +173,34 @@ GeezKey has been tested and verified in the following environment:
 - **Python Version**: 3.14.4
 - **Verified Operations**: Package installation (`.deb`), upgrade over an older package (such as 1.0.0-rc1), package removal, engine registration in IBus, input source switching, text typing in a GTK text editor, a web browser field, and a terminal emulator, background autostart, layout switching, and automated test suite.
 
+### Cross-distribution verification
+
+Checks on 2026-12-25 used GeezKey 1.2.0rc3. The Ubuntu desktop results
+above come from earlier release testing.
+
+| Target | Evidence from this checkout | Remaining checks |
+| --- | --- | --- |
+| Ubuntu 26.04.1 | Built and extracted the Debian package. IBus read the component into a temporary registry. The packaged engine composed `selam` as ሰላም and loaded a customized layout and the restored default. | Repeat live input switching and typing with the new build. |
+| Kali 2026.2 amd64, XFCE/X11 | APT simulated installation from an empty package state using only the installer’s main package index and the local GeezKey package, with recommendations disabled. The solution included XFCE 4.20.4, Xorg, IBus 1.5.34, GTK 4.22.4, Libadwaita 1.9.0, Python 3.13.9 and Noto fonts. | Install the package and test a logged-in XFCE session. |
+| CachyOS desktop 260809, KDE Plasma | The live image contains Python and PyGObject. Its package database lacks GTK 4, Libadwaita and IBus. | Install dependencies and the Arch package on an installed system, then test Plasma. |
+| Fedora GNOME and KDE, Arch Linux | CI jobs are defined. No target build or desktop results are available yet. | Verify the native packages and run the desktop checks below. |
+
+### Desktop checks for each target
+
+1. Use a fresh test account. Record the package version, distribution, desktop
+   and session type from the package manager and `geezkey --diagnose`.
+2. Follow the activation steps above. On XFCE with IBus configured, open
+   `ibus-setup` and add GeezKey under Input Method. Check `ibus engine`
+   after switching to GeezKey and again after switching back.
+3. In an editor, browser field and unsubmitted terminal line, type `selam`
+   followed by a space. Expect ሰላም followed by a space. Press `h` then
+   Backspace before the timeout and confirm no character reappears.
+4. Duplicate the default layout, assign the ለ family to H, save, activate
+   the copy and refocus the editor. Confirm `he` gives ለ. Switch back to
+   the default and verify `he` gives ሀ. Reopen GeezKey to check persistence.
+5. Record each result separately, including the application and any failed
+   step. Verify package removal in the disposable test environment.
+
 ### Untested Environments
 
 The following environments have **not** been tested:
@@ -128,6 +209,10 @@ The following environments have **not** been tested:
 - Other desktop environments (KDE Plasma, XFCE, MATE, Cinnamon, etc.)
 - Electron-based desktop applications
 - Applications without preedit support
+
+Native Fedora and Arch package definitions are now present, but runtime typing
+has not yet been verified on those distributions. Kali Linux remains a target for
+the next compatibility test, especially XFCE/X11.
 
 ## Known Limitations
 
