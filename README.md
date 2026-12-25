@@ -67,6 +67,24 @@ The following environments have **not** been tested:
 - [Architecture & Security](docs/architecture.md) — Internal design, compose engine state machine, IBus engine timer, hot-reload, and privacy guarantees.
 - [Vowel Mode Design Record](docs/vowel-mode-design.md) — Architecture and design specification record for the vowel-combination typing engine.
 
+## Running tests
+
+With the application dependencies and pytest installed, run `python3 -m pytest -q`.
+When GTK cannot open a display, pytest skips the widget tests marked
+`@pytest.mark.gtk`. Add that marker to new tests that construct GTK widgets.
+Use `-rs` to see skip reasons.
+
+To run the two groups independently from the repository root, use
+
+```bash
+python3 -m pytest -q -m 'not gtk'
+bash scripts/with_gtk_display.sh python3 -m pytest -q -m gtk
+```
+
+Run `scripts/run_smoke_ui.sh` for the dialog and application smoke tests.
+The display helper checks the current session, then tries Xvfb with xauth
+or GTK 4 Broadway. It exits with an error if it cannot open a display.
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).

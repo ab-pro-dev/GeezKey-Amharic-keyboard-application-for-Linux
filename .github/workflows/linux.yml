@@ -1,0 +1,34 @@
+name: Linux packages and tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:24.04
+          - debian:trixie
+          - kalilinux/kali-rolling:latest
+          - fedora:44
+          - archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, install and test in a clean distribution
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/source:ro" \
+            "$IMAGE" bash /source/scripts/ci_linux.sh

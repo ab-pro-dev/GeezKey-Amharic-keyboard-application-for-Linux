@@ -131,6 +131,11 @@ def main(argv: Sequence[str] | None = None, config_dir: Path | None = None) -> i
     if argv is None:
         argv = sys.argv
 
+    if "--diagnose" in argv:
+        from geezkey.diagnostics import run_diagnostics
+
+        return run_diagnostics(argv)
+
     if not HAS_ADW:
         print("Please install libadwaita", file=sys.stderr)
         return 1

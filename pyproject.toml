@@ -9,7 +9,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-geezkey = "geezkey.main:main"
+geezkey = "geezkey.launcher:main"
 geezkey-engine = "geezkey.ibus.engine:run"
 
 [project.optional-dependencies]
@@ -26,5 +26,6 @@ where = ["src"]
 "geezkey.app" = ["style.css"]
 
 [tool.pytest.ini_options]
+markers = ["gtk: constructs GTK widgets and requires a working display"]
 testpaths = ["tests"]
 pythonpath = ["src"]

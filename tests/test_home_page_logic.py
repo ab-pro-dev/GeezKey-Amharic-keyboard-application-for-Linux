@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import pytest
 
 from geezkey.app.home_page import (
     check_ibus_component_installed,
@@ -180,7 +181,9 @@ def test_get_home_page_data_custom_wait_time(tmp_path: Path):
     assert data["wait_time_ms"] == 2200
 
 
-def test_home_page_live_update_and_cleanup(tmp_path: Path):
+@pytest.mark.gtk
+def test_home_page_live_update_and_cleanup(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
     from unittest.mock import MagicMock
     from geezkey.app.home_page import HomePage
 
@@ -227,6 +230,29 @@ def test_home_page_live_update_and_cleanup(tmp_path: Path):
     page.cleanup()
 
     assert fake_settings.disconnected is True
+
+
+def test_ibus_tracker_updates_and_disconnects(monkeypatch):
+    from unittest.mock import Mock
+    from geezkey.app import home_page
+
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "XFCE")
+    monkeypatch.setattr("geezkey.services.input_source_service.read_ibus_engine_name",
+                        lambda: "xkb:us::eng")
+    watch = Mock()
+    monkeypatch.setattr(home_page, "watch_ibus_mode", watch)
+    handlers = {}
+    page = Mock()
+    page.connect.side_effect = lambda name, fn: handlers.setdefault(name, fn)
+    cleanup = home_page._track_ibus_mode(page)
+    handlers["map"](page)
+    page.card_mode_val.set_text.assert_called_with("English")
+    watch.call_args.args[0]("geezkey")
+    page.card_mode_val.set_text.assert_called_with("Amharic (GeezKey)")
+    handlers["unmap"](page)
+    cleanup()
+    watch.return_value.assert_called_once_with()
+    assert page.disconnect.call_count == 2
 
 
 def test_validate_dialog_layout_name():
@@ -291,6 +317,7 @@ def test_format_import_result_message():
     assert "Invalid layout file" in msg_fail
 
 
+@pytest.mark.gtk
 def test_home_page_layout_management_actions_and_callback(tmp_path: Path):
     from geezkey.app.home_page import HomePage
 
@@ -382,6 +409,7 @@ def test_quick_guide_data_from_layout():
     assert get_quick_guide_data(direct_h_layout) is None
 
 
+@pytest.mark.gtk
 def test_quick_guide_card_visibility_on_home_page(tmp_path: Path):
     """Verify quick-guide card shows for layouts with KEY_H and hides when KEY_H is missing."""
     from geezkey.app.home_page import HomePage
@@ -415,6 +443,7 @@ def test_quick_guide_card_visibility_on_home_page(tmp_path: Path):
     page.cleanup()
 
 
+@pytest.mark.gtk
 def test_try_it_security_no_write_or_log(tmp_path: Path):
     """Verify Try It box code and clear action never write, log, or persist user input."""
     import inspect
@@ -457,6 +486,7 @@ def test_try_it_security_no_write_or_log(tmp_path: Path):
     page.cleanup()
 
 
+@pytest.mark.gtk
 def test_delete_button_sensitivity_and_tooltips(tmp_path: Path):
     """Verify Delete button sensitivity and tooltips for active, built-in and custom layouts."""
     import gi

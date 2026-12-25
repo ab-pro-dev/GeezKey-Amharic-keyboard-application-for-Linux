@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 from typing import Any, Callable
@@ -26,12 +25,13 @@ from geezkey.core.config_manager import ConfigManager, write_private_json
 from geezkey.core.labialized import effective_chords, format_chord_display
 from geezkey.core.layout_manager import get_active_layout
 from geezkey.services.shortcut_service import restore_legacy_backup_entry
+from geezkey.services.input_source_service import detect_desktop_family
 
 SWITCHING_HELP_TITLE = "Switching between English and Amharic"
 SWITCHING_HELP_TEXT = (
-    "Use your desktop's input source key. On GNOME and Ubuntu the default is "
-    "Super+Space. You can also click the language indicator (en / am) in the "
-    "top bar. To change the key, open your system keyboard settings."
+    "Use your desktop's input-source switcher to turn GeezKey on or off. "
+    "The shortcut is commonly Super+Space, but it depends on your desktop. "
+    "You can also use the desktop's keyboard or input-method settings."
 )
 
 NOTE_DEFAULT = "Works while GeezKey Amharic input is on."
@@ -45,19 +45,19 @@ def detect_keyboard_settings_command(
     which_fn: Callable[[str], str | None] = shutil.which,
 ) -> list[str] | None:
     """Return command argv for the desktop's keyboard settings tool, or None if unavailable."""
-    desktop = (
-        xdg_current_desktop
-        if xdg_current_desktop is not None
-        else os.environ.get("XDG_CURRENT_DESKTOP", "")
-    ).lower()
+    desktop = detect_desktop_family(
+        None if xdg_current_desktop is None else {"XDG_CURRENT_DESKTOP": xdg_current_desktop}
+    )
 
     candidates: list[list[str]] = []
-    if "gnome" in desktop or "ubuntu" in desktop or "unity" in desktop:
+    if desktop == "gnome":
         candidates.append(["gnome-control-center", "keyboard"])
-    elif "cinnamon" in desktop:
+    elif desktop == "cinnamon":
         candidates.append(["cinnamon-settings", "keyboard"])
-    elif "xfce" in desktop:
+    elif desktop == "xfce":
         candidates.append(["xfce4-keyboard-settings"])
+    elif desktop == "kde":
+        candidates.append(["systemsettings", "kcm_keyboard"])
 
     for cmd in candidates:
         try:

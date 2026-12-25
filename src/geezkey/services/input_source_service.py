@@ -1,10 +1,11 @@
-"""Service for inspecting and tracking GNOME desktop input sources."""
+"""Input-source status adapters for GNOME and generic IBus desktops."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Sequence
+import subprocess
+from typing import Any, Callable, Mapping, Sequence
 
 GNOME_INPUT_SOURCES_SCHEMA = "org.gnome.desktop.input-sources"
 MRU_SOURCES_KEY = "mru-sources"
@@ -22,6 +23,21 @@ MODE_LABELS = {
 }
 
 
+def detect_desktop_family(env: dict[str, str] | None = None) -> str:
+    """Return a coarse desktop family without requiring desktop-specific APIs."""
+    values = env if env is not None else os.environ
+    desktop = (values.get("XDG_CURRENT_DESKTOP") or values.get("DESKTOP_SESSION") or "").lower()
+    if "kde" in desktop or "plasma" in desktop:
+        return "kde"
+    if "xfce" in desktop:
+        return "xfce"
+    if "cinnamon" in desktop:
+        return "cinnamon"
+    if "gnome" in desktop or desktop == "ubuntu" or "unity" in desktop:
+        return "gnome"
+    return "other"
+
+
 def parse_current_mode(mru_sources: Any) -> str:
     """Parse the current input mode from GNOME mru-sources list.
 
@@ -29,7 +45,7 @@ def parse_current_mode(mru_sources: Any) -> str:
     The input is expected to be a sequence of (type, id) pairs.
     The first entry indicates the current source:
     - ("ibus", "geezkey") -> "amharic"
-    - ("xkb", ...) -> "english"
+    - Common English XKB layouts -> "english"
     - Any other entry -> "other"
     - Empty or malformed input -> "unknown"
 
@@ -49,7 +65,7 @@ def parse_current_mode(mru_sources: Any) -> str:
 
         if source_type == "ibus" and source_id == "geezkey":
             return MODE_AMHARIC
-        if source_type == "xkb":
+        if source_type == "xkb" and source_id.split("+")[0] in {"us", "gb", "au", "nz"}:
             return MODE_ENGLISH
         return MODE_OTHER
     except Exception:
@@ -59,6 +75,37 @@ def parse_current_mode(mru_sources: Any) -> str:
 def format_mode_label(mode: str) -> str:
     """Format mode string into a user-readable label."""
     return MODE_LABELS.get(mode, MODE_LABELS[MODE_UNKNOWN])
+
+
+def parse_ibus_engine_name(engine_output: Any) -> str:
+    """Map the output of ``ibus engine`` to a GeezKey input mode."""
+    if not isinstance(engine_output, str):
+        return MODE_UNKNOWN
+    engine = engine_output.strip().lower()
+    if not engine:
+        return MODE_UNKNOWN
+    if engine == "geezkey":
+        return MODE_AMHARIC
+    if (engine.startswith("xkb:") and engine.endswith(":eng")) or engine in {"us", "eng"}:
+        return MODE_ENGLISH
+    return MODE_OTHER
+
+
+def read_ibus_engine_name() -> str | None:
+    """Read the current IBus engine name, returning None when unavailable."""
+    try:
+        result = subprocess.run(
+            ["ibus", "engine"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception:
+        pass
+    return None
 
 
 # --- Gio.Settings Reader Functions (separated from pure parser) ---
@@ -71,6 +118,8 @@ def get_input_sources_settings() -> Any | None:
     or environments without the desktop schemas installed.
     Returns None if schema is missing or Gio is unavailable. Never raises.
     """
+    if detect_desktop_family() != "gnome":
+        return None
     try:
         from gi.repository import Gio
 
@@ -123,10 +172,73 @@ def get_current_mode_label(settings: Any | None = None) -> str:
     return format_mode_label(mode)
 
 
+def read_current_mode_cross_desktop(
+    settings: Any | None = None,
+    *,
+    env: dict[str, str] | None = None,
+    ibus_engine_output: str | None = None,
+) -> str:
+    """Read input mode using GNOME settings or the generic IBus engine API.
+
+    GNOME's MRU input-source setting remains the most detailed adapter. Other
+    desktops use ``ibus engine`` and therefore report the active IBus engine
+    without depending on GNOME schemas.
+    """
+    if detect_desktop_family(env) == "gnome":
+        mode = read_current_mode(settings=settings)
+        if mode != MODE_UNKNOWN:
+            return mode
+
+    engine = ibus_engine_output if ibus_engine_output is not None else read_ibus_engine_name()
+    return parse_ibus_engine_name(engine)
+
+
+def format_cross_desktop_mode_label(mode: str) -> str:
+    """Format a mode with wording suitable when desktop integration is generic."""
+    if mode == MODE_UNKNOWN:
+        return "Unavailable (use the desktop input switcher)"
+    return format_mode_label(mode)
+
+
+def get_current_mode_label_cross_desktop(
+    settings: Any | None = None,
+    *,
+    env: dict[str, str] | None = None,
+    ibus_engine_output: str | None = None,
+) -> str:
+    mode = read_current_mode_cross_desktop(
+        settings=settings,
+        env=env,
+        ibus_engine_output=ibus_engine_output,
+    )
+    return format_cross_desktop_mode_label(mode)
+
+
+def watch_ibus_mode(update: Callable[[str], None]) -> Callable[[], None] | None:
+    """Listen for IBus engine changes while the status page is visible."""
+    try:
+        import gi
+
+        gi.require_version("IBus", "1.0")
+        from gi.repository import IBus
+
+        IBus.init()
+        bus = IBus.Bus.new()
+        if not bus.is_connected():
+            return None
+        bus.set_watch_ibus_signal(True)
+        handler = bus.connect("global-engine-changed", lambda _, name: update(name))
+        return lambda: bus.disconnect(handler)
+    except (ImportError, ValueError, AttributeError, RuntimeError):
+        return None
+
+
 def get_component_search_dirs(
     search_dirs: Sequence[Path | str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
 ) -> list[Path]:
-    """Return IBus component search directories in priority order: user dir then system dirs."""
+    """Use explicit directories, IBus overrides, or conventional XDG locations."""
     if search_dirs is not None:
         dirs: list[Path] = []
         for d in search_dirs:
@@ -139,37 +251,39 @@ def get_component_search_dirs(
                 dirs.append(p)
         return dirs
 
-    user_dir = Path.home() / ".local" / "share" / "ibus" / "component"
-    xdg_env = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
-    system_dirs = [
-        Path(p.strip()) / "ibus" / "component"
-        for p in xdg_env.split(":")
-        if p.strip()
-    ]
-    return [user_dir] + system_dirs
+    values = os.environ if env is None else env
+    override = values.get("IBUS_COMPONENT_PATH")
+    if override:
+        return [Path(p) for p in override.split(os.pathsep) if Path(p).is_absolute()]
+
+    user = Path(values.get("XDG_DATA_HOME", ""))
+    if not user.is_absolute():
+        user = Path(values.get("HOME") or Path.home()) / ".local/share"
+    system = values.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    roots = [user, *(Path(p) for p in system.split(os.pathsep))]
+    return [root / "ibus/component" for root in roots if root.is_absolute()]
 
 
 def find_component_xml(
     search_dirs: Sequence[Path | str] | None = None,
     filename: str = "geezkey.xml",
+    *,
+    env: Mapping[str, str] | None = None,
 ) -> Path | None:
-    """Search for IBus component XML file in user directory then XDG_DATA_DIRS.
-
-    Searches ~/.local/share/ibus/component/ first, then every directory in
-    XDG_DATA_DIRS under ibus/component/<filename>.
-    Returns the first matching Path found, or None. Never raises.
-    """
-    try:
-        for comp_dir in get_component_search_dirs(search_dirs):
-            candidate = comp_dir / filename
+    """Locate the XML on disk independently of the running daemon's registry."""
+    for comp_dir in get_component_search_dirs(search_dirs, env=env):
+        candidate = comp_dir / filename
+        try:
             if candidate.is_file():
                 return candidate
-            sub_candidate = comp_dir / "ibus" / "component" / filename
-            if sub_candidate.is_file():
-                return sub_candidate
-        return None
-    except Exception:
-        return None
+        except OSError:
+            continue
+    return None
+
+
+def lists_geezkey(output: str) -> bool:
+    """Match the engine ID, ignoring similarly named development engines."""
+    return any(line.split(maxsplit=1)[:1] == ["geezkey"] for line in output.splitlines())
 
 
 def format_component_status(

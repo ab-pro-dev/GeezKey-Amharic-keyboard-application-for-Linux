@@ -94,6 +94,11 @@ def test_entry_point_functions_callable():
     assert callable(engine_run)
 
 
+def test_console_entry_point_uses_dependency_light_launcher():
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'geezkey = "geezkey.launcher:main"' in pyproject
+
+
 def test_rendered_ibus_component_xml():
     """Verify rendered packaging/ibus/geezkey.xml is valid XML with /usr/bin/geezkey-engine."""
     import xml.etree.ElementTree as ET
@@ -131,6 +136,52 @@ def test_debian_packaging_files_exist():
     build_script = REPO_ROOT / "scripts" / "build_deb.sh"
     assert build_script.is_file()
     assert os.access(build_script, os.X_OK)
+
+
+def test_fedora_packaging_files_exist_and_use_portable_component_path():
+    """Verify the Fedora package installs the engine and IBus component."""
+    spec = REPO_ROOT / "packaging" / "fedora" / "geezkey.spec"
+    assert spec.is_file()
+    content = spec.read_text(encoding="utf-8")
+
+    assert "Name:           geezkey" in content
+    assert "%pyproject_wheel" in content
+    assert "%pyproject_install" in content
+    assert "python3-gobject" in content
+    assert "gtk4" in content
+    assert "libadwaita" in content
+    assert "ibus" in content
+    assert "%{_datadir}/ibus/component/geezkey.xml" in content
+    assert "%{_datadir}/applications/org.geezkey.GeezKey.desktop" in content
+
+
+def test_arch_packaging_files_exist_and_use_portable_component_path():
+    """Verify the Arch package declares runtime dependencies and installs IBus data."""
+    pkgbuild = REPO_ROOT / "packaging" / "arch" / "PKGBUILD"
+    assert pkgbuild.is_file()
+    content = pkgbuild.read_text(encoding="utf-8")
+
+    assert "pkgname=geezkey" in content
+    assert "python-gobject" in content
+    assert "gtk4" in content
+    assert "libadwaita" in content
+    assert "ibus" in content
+    assert "/usr/share/ibus/component/geezkey.xml" in content
+    assert "/usr/share/applications/org.geezkey.GeezKey.desktop" in content
+
+
+def test_packaging_validation_command_passes():
+    """Run the repository-level packaging validation command."""
+    checker = REPO_ROOT / "scripts" / "check_packaging.py"
+    assert checker.is_file()
+    result = subprocess.run(
+        ["python3", str(checker)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Packaging validation passed" in result.stdout
 
 
 def test_packaging_icons_exist():

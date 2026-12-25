@@ -40,7 +40,10 @@ def test_detect_keyboard_settings_command():
     assert detect_keyboard_settings_command("XFCE", fake_which_all) == [
         "xfce4-keyboard-settings"
     ]
-    assert detect_keyboard_settings_command("KDE", fake_which_all) is None
+    assert detect_keyboard_settings_command("KDE", fake_which_all) == [
+        "systemsettings",
+        "kcm_keyboard",
+    ]
     assert detect_keyboard_settings_command("GNOME", lambda _c: None) is None
 
 
@@ -153,6 +156,7 @@ def test_no_system_switching_shortcut_writes_in_src():
             )
 
 
+@pytest.mark.gtk
 def test_restore_legacy_button_visibility_in_ui(tmp_path: Path):
     """'Restore my previous system shortcuts' button appears ONLY when shortcuts_backup is non-empty."""
     import gi

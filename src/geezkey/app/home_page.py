@@ -36,8 +36,10 @@ from geezkey.core.layout_manager import (
 from geezkey.services.input_source_service import (
     find_component_xml,
     format_component_status,
-    get_current_mode_label,
+    get_current_mode_label_cross_desktop,
     get_input_sources_settings,
+    lists_geezkey,
+    watch_ibus_mode,
 )
 
 
@@ -103,7 +105,7 @@ def check_ibus_engine_registered(ibus_list_engine_output: str | None = None) -> 
             ibus_list_engine_output = res.stdout
         except Exception:
             return False
-    return "geezkey" in ibus_list_engine_output.lower()
+    return lists_geezkey(ibus_list_engine_output)
 
 
 def check_ibus_component_installed(
@@ -275,6 +277,39 @@ def _create_status_card(title: str, value: str, desc: str) -> tuple[Gtk.Box, Gtk
 
 
 
+def _track_ibus_mode(page: Gtk.Widget) -> Callable[[], None]:
+    disconnect = None
+
+    def update(name: str | None = None) -> None:
+        label = get_current_mode_label_cross_desktop(ibus_engine_output=name)
+        page.card_mode_val.set_text(label)
+        if hasattr(page, "mode_row"):
+            page.mode_row.set_subtitle(label)
+        else:
+            page.mode_label.set_text(f"Input Mode: {label}")
+
+    def on_map(_page):
+        nonlocal disconnect
+        disconnect = watch_ibus_mode(update)
+        update()
+
+    def on_unmap(_page):
+        nonlocal disconnect
+        if disconnect:
+            disconnect()
+            disconnect = None
+
+    mapped = page.connect("map", on_map)
+    unmapped = page.connect("unmap", on_unmap)
+
+    def cleanup():
+        on_unmap(page)
+        page.disconnect(mapped)
+        page.disconnect(unmapped)
+
+    return cleanup
+
+
 if HAS_ADW:
 
     class HomePage(Adw.PreferencesPage):
@@ -307,6 +342,10 @@ if HAS_ADW:
             self._setup_settings_listener()
 
         def _setup_settings_listener(self) -> None:
+            self._stop_ibus = None
+            if self._settings is None:
+                self._stop_ibus = _track_ibus_mode(self)
+                return
             if self._settings is not None:
                 self._settings_handler_id = self._settings.connect(
                     "changed::mru-sources",
@@ -314,7 +353,7 @@ if HAS_ADW:
                 )
 
         def _on_mru_sources_changed(self, settings: Any, key: str) -> None:
-            mode_text = get_current_mode_label(self._settings)
+            mode_text = get_current_mode_label_cross_desktop(self._settings)
             if hasattr(self, "card_mode_val"):
                 self.card_mode_val.set_text(mode_text)
             if hasattr(self, "mode_row"):
@@ -322,6 +361,9 @@ if HAS_ADW:
 
         def cleanup(self) -> None:
             """Disconnect settings signal listener if connected."""
+            if self._stop_ibus:
+                self._stop_ibus()
+                self._stop_ibus = None
             if self._settings is not None and self._settings_handler_id is not None:
                 self._settings.disconnect(self._settings_handler_id)
                 self._settings_handler_id = None
@@ -337,7 +379,7 @@ if HAS_ADW:
             # 1. Status Cards Grid
             status_group = Adw.PreferencesGroup(title="Status Overview")
 
-            mode_text = get_current_mode_label(self._settings)
+            mode_text = get_current_mode_label_cross_desktop(self._settings)
             self.mode_row = Adw.ActionRow(title="Input Mode", subtitle=mode_text)
             self.active_row = Adw.ActionRow(
                 title="Active Layout", subtitle=data["active_layout_key"]
@@ -1081,6 +1123,10 @@ else:
             self._setup_settings_listener()
 
         def _setup_settings_listener(self) -> None:
+            self._stop_ibus = None
+            if self._settings is None:
+                self._stop_ibus = _track_ibus_mode(self)
+                return
             if self._settings is not None:
                 self._settings_handler_id = self._settings.connect(
                     "changed::mru-sources",
@@ -1088,7 +1134,7 @@ else:
                 )
 
         def _on_mru_sources_changed(self, settings: Any, key: str) -> None:
-            mode_text = get_current_mode_label(self._settings)
+            mode_text = get_current_mode_label_cross_desktop(self._settings)
             if hasattr(self, "card_mode_val"):
                 self.card_mode_val.set_text(mode_text)
             if hasattr(self, "mode_label"):
@@ -1096,6 +1142,9 @@ else:
 
         def cleanup(self) -> None:
             """Disconnect settings signal listener if connected."""
+            if self._stop_ibus:
+                self._stop_ibus()
+                self._stop_ibus = None
             if self._settings is not None and self._settings_handler_id is not None:
                 self._settings.disconnect(self._settings_handler_id)
                 self._settings_handler_id = None
@@ -1114,7 +1163,7 @@ else:
             self.append(title_label)
 
             # Status section: cards grid
-            mode_text = get_current_mode_label(self._settings)
+            mode_text = get_current_mode_label_cross_desktop(self._settings)
             self.mode_label = Gtk.Label(
                 label=f"Input Mode: {mode_text}",
                 halign=Gtk.Align.START,

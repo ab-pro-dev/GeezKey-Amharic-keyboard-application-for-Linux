@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import pytest
 import re
 
 import gi
@@ -40,6 +41,7 @@ def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+@pytest.mark.gtk
 def test_save_bar_hidden_when_clean_and_shown_for_all_three_cards(tmp_path: Path) -> None:
     cm = _make_cm(tmp_path)
     page = AssignmentsPage(cm, layout_key="vowel")
@@ -79,6 +81,7 @@ def test_save_bar_hidden_when_clean_and_shown_for_all_three_cards(tmp_path: Path
     assert page.status_banner.get_visible() is False
 
 
+@pytest.mark.gtk
 def test_ctrl_s_saves_and_tooltip_and_toast(tmp_path: Path) -> None:
     cm = _make_cm(tmp_path)
     page = AssignmentsPage(cm, layout_key="vowel")
@@ -103,6 +106,7 @@ def test_ctrl_s_saves_and_tooltip_and_toast(tmp_path: Path) -> None:
     assert page.save_fallback_toast.get_text() == "Saved. Applies when you click into a text field."
 
 
+@pytest.mark.gtk
 def test_bottom_padding_and_remove_button_soft_style(tmp_path: Path) -> None:
     cm = _make_cm(tmp_path)
     page = AssignmentsPage(cm, layout_key="vowel")
