@@ -39,11 +39,13 @@ def _run_worker(case: str, config_dir: Path) -> int:
     except (ValueError, ImportError):
         HAS_ADW = False
 
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gio, GLib, Gtk
 
     from geezkey.main import create_application
 
     app = create_application()
+    # A running desktop instance must not consume the isolated test activation.
+    app.set_flags(app.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
     window_verified = False
 
     def on_check() -> bool:
@@ -93,7 +95,9 @@ def _check_output_for_criticals(combined_output: str) -> list[str]:
     violations: list[str] = []
     lines = combined_output.splitlines()
     for line in lines:
-        if "GLib-CRITICAL" in line:
+        if "Theme parser error: style.css:" in line:
+            violations.append(f"GeezKey stylesheet failed to load: {line}")
+        elif "GLib-CRITICAL" in line:
             violations.append(f"Forbidden GLib-CRITICAL: {line}")
         elif "GLib-GIO-CRITICAL" in line or "Gio-CRITICAL" in line:
             violations.append(f"Forbidden Gio-CRITICAL: {line}")

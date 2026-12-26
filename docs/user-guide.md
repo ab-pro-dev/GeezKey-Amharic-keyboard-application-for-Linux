@@ -96,7 +96,7 @@ An interactive visual editor for customizing the active keyboard layout:
   - **Reset key to default**: Reverts the selected key to its assignment in the factory default layout.
   - **Reset all to default**: Reverts all keys across both layers back to factory default values in memory (does not save to disk until you click Save).
 - **Save and Discard**:
-  - Click **Save** to write your changes to the layout JSON file. The engine reloads changes automatically on your next keystroke or focus.
+  - Click **Save** to write your changes to the layout JSON file. Return focus to the text field or switch back to GeezKey to load your changes.
   - Click **Discard Changes** to revert unsaved in-memory edits.
 - **Duplicate Warnings**: A non-blocking banner warns if a consonant family is assigned to multiple keys simultaneously.
 - **Vowel Keys Card**: Switch **Table for:** between **Consonants**, **Plain vowels**, and **Shift vowels**. For the two standalone vowel tables, view the 7-character family, click **Change family...** to pick a different Ethiopic family, and customize each form's 1-to-3-key sequence. If an older layout does not have a table for that layer yet, click **Add table** to fill in the defaults. Use **Reset vowel keys** to restore defaults.

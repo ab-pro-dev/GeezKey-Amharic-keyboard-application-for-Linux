@@ -180,3 +180,25 @@ and the four index files (`InRelease`, `Release`, `Packages`, `Packages.gz`)
 into the public checkout's `apt/` directory. Review and push that change
 to its main branch. After Pages deploys, run `sudo apt update` and check
 `apt-cache policy geezkey` against the expected version.
+
+## Fedora and Arch release repositories
+
+The APT timer handles Debian packages only. Stage the other two repositories
+from the verified release downloads on the signing laptop. The input directory
+must contain `geezkey.rpm`, `geezkey.pkg.tar.zst` and `SHA256SUMS` from one
+stable release. Use an empty destination path that does not exist yet.
+
+```bash
+scripts/build_native_repos.sh dist/1.2.0 1.2.0 dist/repos-1.2.0
+```
+
+This requires RPM 6 with rpmsign and rpmkeys, createrepo_c, GnuPG, tar with
+zstd support, and Docker with the Arch image. The script checks release hashes,
+signs the RPM and repository metadata, and signs the Arch package and databases.
+The signed RPM differs from the original release asset because it includes
+the signature. Only the public key is exported.
+
+Review the output and copy the staged files into the public package repository,
+preserving older versioned packages for clients using cached indexes. Confirm
+the published key and setup file hashes in index.html still match. Test the
+repository in disposable clients before and after deploying GitHub Pages.
