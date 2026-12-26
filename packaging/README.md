@@ -115,6 +115,49 @@ verified Debian release artifact and its matching SHA256 digest. Keep the
 private signing key and the application checkout out of the public repository.
 Back up the signing key securely. Plan rotation before 2029-12-25.
 
+### Scheduled APT publication
+
+The maintainer's user timer checks the private GitHub repository every six
+hours with up to five minutes of jitter. It selects the most recently published
+release among the ten most recent entries, including pre-releases. Drafts are
+ignored. Publishing a GitHub release with the expected assets authorizes
+distribution of its Debian package to everyone. A tag alone does not trigger
+distribution. This timer never creates GitHub releases.
+
+The laptop needs a logged-in session with the Composio CLI connected to
+GitHub, SSH push access to the public repository, and the archive key in
+`~/.local/share/geezkey-apt-signing`. GnuPG prompts on the desktop when the
+key is locked. Missed checks resume when the user timer starts again. If
+authentication or signing fails, the next scheduled check retries.
+
+Run `scripts/install_apt_publisher.sh` as the maintainer to install or refresh
+the snapshot in `~/.local/lib/geezkey-apt-publisher`. The installer enables the
+timer and immediately checks for a release. Switching Git branches does not
+change the installed copy.
+
+```bash
+# Verify the latest release without signing or pushing
+python3 scripts/publish_apt.py --dry-run
+# Run now and inspect the result
+systemctl --user start geezkey-apt-publish.service
+journalctl --user -u geezkey-apt-publish.service -n 25
+systemctl --user list-timers geezkey-apt-publish.timer
+# Stop future checks
+systemctl --user disable --now geezkey-apt-publish.timer
+```
+
+The publisher accepts releases by ab-pro-dev or the GitHub Actions bot.
+It verifies the current signed index and checks GitHub's asset digests,
+`SHA256SUMS`, package identity, architecture and version before signing.
+Tags use `vX.Y.Z` or `vX.Y.Z-rcN` with Debian revision 1. Equal versions
+are skipped only when the package digest matches. A changed key, downgrade
+or conflicting push stops publication. GitHub Pages deploys the public
+repository after the push. Check the live result with `sudo apt update`
+and `apt-cache policy geezkey`.
+
+Run `python3 scripts/test_publish_apt.py` for an isolated upgrade test
+with a disposable key and local bare Git repository.
+
 ### Building an archive for hosting
 
 Use a dedicated signing key and a new output directory. Run as an
