@@ -77,3 +77,45 @@ the three packages, compares them with the original digests and uploads
 `SHA256SUMS`. Extract all four artifacts into one directory and run
 `sha256sum --check SHA256SUMS`. All three files must report `OK`.
 Use packages and checksums from the same run.
+
+## Signed APT packages
+
+Use `scripts/test_apt_repo.sh PACKAGE.deb SHA256` with a trusted release digest.
+The test uses a disposable GnuPG key and isolated APT lists, checks the
+downloaded bytes and verifies that a modified package index is rejected.
+The scripts require Bash, GnuPG, APT, dpkg-dev and gzip.
+
+### Local installation by package name
+
+On a development machine, run the following from a trusted checkout. Set
+`SHA256` to the digest for the downloaded package from the verified release.
+
+```bash
+sudo scripts/setup_local_apt.sh ./geezkey.deb "$SHA256"
+apt-cache policy geezkey
+sudo apt install geezkey
+```
+
+This creates a local file repository under `/var/lib/geezkey-apt/repo`.
+The signing key stays in a root-only directory on this machine. APT uses
+`/etc/apt/keyrings/geezkey-local.gpg` only for the source specified in
+`/etc/apt/sources.list.d/geezkey-local.sources`. No global trust settings
+change. The setup refreshes only that source and leaves installation to you.
+
+To offer a newer version, repeat setup with the new file and digest. APT
+can then upgrade the package normally. This local source cannot discover
+new GitHub releases. To disable it, remove the local .sources file and
+run `sudo apt update`.
+
+### Building an archive for hosting
+
+Use a dedicated signing key and a new output directory. Run as an
+unprivileged user and keep the private key outside the output directory.
+
+```bash
+scripts/build_apt_repo.sh ./geezkey.deb "$SHA256" "$SIGNING_FINGERPRINT" ./archive
+```
+
+Only the archive contents are intended for distribution. For a hosted
+source, verify the public key fingerprint independently and use a dedicated
+Signed-By keyring. Never reuse the laptop's local key for public releases.
