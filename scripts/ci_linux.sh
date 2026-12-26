@@ -33,28 +33,38 @@ as_builder() {
 
 cd repo
 as_builder python3 scripts/check_packaging.py
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
 case "$ID" in
     ubuntu|debian|kali)
         as_builder bash scripts/build_deb.sh
-        apt-get install -y --no-install-recommends ./dist/geezkey_*_all.deb
+        package=geezkey.deb
+        [[ $(dpkg-deb -f "dist/$package" Package) == geezkey ]]
+        [[ $(dpkg-deb -f "dist/$package" Version) == "${version/rc/~rc}-1" ]]
+        apt-get install -y --no-install-recommends "./dist/$package"
         ;;
     fedora|arch)
-        version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
         if [[ "$ID" == fedora ]]; then
             version=${version/rc/~rc}
         fi
         archive="geezkey-$version"
         as_builder tar -czf "../$archive.tar.gz" --transform="s,^,$archive/," \
             src packaging docs LICENSE README.md pyproject.toml
+        mkdir -p dist
         cd ..
         if [[ "$ID" == fedora ]]; then
             as_builder rpmbuild -bb --define "_sourcedir $PWD" repo/packaging/fedora/geezkey.spec
-            dnf install -y ./rpmbuild/RPMS/noarch/geezkey-*.rpm
+            cp ./rpmbuild/RPMS/noarch/geezkey-*.rpm repo/dist/geezkey.rpm
+            package=geezkey.rpm
+            [[ $(rpm -qp --qf '%{NAME} %{VERSION}' "repo/dist/$package") == "geezkey $version" ]]
+            dnf install -y "./repo/dist/$package"
         else
             as_builder cp repo/packaging/arch/PKGBUILD .
             # Resolve runtime dependencies at installation, after building the wheel.
             as_builder makepkg --nodeps --noconfirm
-            pacman -U --noconfirm ./geezkey-*.pkg.tar.zst
+            cp ./geezkey-*.pkg.tar.zst repo/dist/geezkey.pkg.tar.zst
+            package=geezkey.pkg.tar.zst
+            [[ $(pacman -Qp "repo/dist/$package") == "geezkey $version-1" ]]
+            pacman -U --noconfirm "./repo/dist/$package"
         fi
         cd repo
         ;;
@@ -80,3 +90,10 @@ cd repo
 as_builder python3 -m pytest -q -m 'not gtk'
 as_builder env GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none \
     xvfb-run -a python3 -m pytest -q -m gtk -rs --require-gtk
+
+# The runner mounts a separate output directory only for collecting built files.
+if [[ -d /output ]]; then
+    cd dist
+    sha256sum "$package" > "$package.sha256"
+    install -m 0644 "$package" "$package.sha256" /output/
+fi

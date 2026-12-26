@@ -2,6 +2,8 @@ name: Linux packages and tests
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -16,19 +18,63 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image:
-          - ubuntu:24.04
-          - debian:trixie
-          - kalilinux/kali-rolling:latest
-          - fedora:44
-          - archlinux:latest
+        include:
+          - image: ubuntu:24.04
+            package: geezkey.deb
+          - image: debian:trixie
+          - image: kalilinux/kali-rolling:latest
+          - image: fedora:44
+            package: geezkey.rpm
+          - image: archlinux:latest
+            package: geezkey.pkg.tar.zst
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check release tag against package metadata
+        if: github.ref_type == 'tag'
+        run: python3 scripts/check_packaging.py --tag "$GITHUB_REF_NAME"
       - name: Build, install and test in a clean distribution
         env:
           IMAGE: ${{ matrix.image }}
         run: |
+          mkdir "$RUNNER_TEMP/packages"
           docker run --rm --volume "$GITHUB_WORKSPACE:/source:ro" \
+            --volume "$RUNNER_TEMP/packages:/output" \
             "$IMAGE" bash /source/scripts/ci_linux.sh
+      - name: Upload tested package
+        if: matrix.package && (startsWith(github.ref, 'refs/heads/release/') || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          compression-level: 0
+
+  verify:
+    name: Verify release downloads
+    needs: linux
+    if: startsWith(github.ref, 'refs/heads/release/') || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: geezkey.*
+          merge-multiple: true
+          path: packages
+      - name: Check downloads against the original build checksums
+        working-directory: packages
+        run: |
+          for file in geezkey.deb geezkey.rpm geezkey.pkg.tar.zst; do
+            test -s "$file"
+            sha256sum "$file" | diff - "$file.sha256"
+            cat "$file.sha256" >> SHA256SUMS
+          done
+          sha256sum --check --strict SHA256SUMS
+          cat SHA256SUMS
+          sed 's/^/    /' SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: packages/SHA256SUMS
+          if-no-files-found: error

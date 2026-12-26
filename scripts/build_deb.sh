@@ -40,5 +40,9 @@ for f in "$REPO_ROOT"/../geezkey_*.deb "$REPO_ROOT"/../geezkey_*.buildinfo "$REP
     mv "$f" "$REPO_ROOT/dist/"
 done
 
+# Keep the original filename referenced by the Debian .changes file.
+version=$(dpkg-parsechangelog -S Version)
+cp "dist/geezkey_${version}_all.deb" dist/geezkey.deb
+
 echo "Build complete. Artifacts moved to dist/:"
 ls -lh "$REPO_ROOT/dist"

@@ -83,7 +83,7 @@ def test_packaging_ibus_component_template():
     content = component_template.read_text(encoding="utf-8")
     assert "<exec>@BINDIR@/geezkey-engine</exec>" in content
     assert "<name>org.freedesktop.IBus.GeezKey</name>" in content
-    assert "<version>1.2.0~rc3</version>" in content
+    assert "<version>1.2.0~rc4</version>" in content
     assert "Packaging Template" in content
     assert "src/geezkey/ibus/component.xml" in content
 
@@ -116,7 +116,7 @@ def test_rendered_ibus_component_xml():
 
     ver_elem = root.find("version")
     assert ver_elem is not None
-    assert ver_elem.text == "1.2.0~rc3"
+    assert ver_elem.text == "1.2.0~rc4"
 
     engines = root.findall(".//engine/name")
     engine_names = [e.text for e in engines]
@@ -170,18 +170,30 @@ def test_arch_packaging_files_exist_and_use_portable_component_path():
     assert "/usr/share/applications/org.geezkey.GeezKey.desktop" in content
 
 
-def test_packaging_validation_command_passes():
+@pytest.mark.parametrize("args", [[], ["--tag", "v1.2.0-rc4"]])
+def test_packaging_validation_command_passes(args):
     """Run the repository-level packaging validation command."""
     checker = REPO_ROOT / "scripts" / "check_packaging.py"
     assert checker.is_file()
     result = subprocess.run(
-        ["python3", str(checker)],
+        ["python3", str(checker), *args],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
     )
     assert result.returncode == 0, result.stderr
     assert "Packaging validation passed" in result.stdout
+
+
+def test_packaging_rejects_mismatched_release_tag():
+    result = subprocess.run(
+        ["python3", "scripts/check_packaging.py", "--tag", "v0.0.0"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Expected release tag" in result.stderr
 
 
 def test_packaging_icons_exist():

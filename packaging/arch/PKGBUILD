@@ -1,5 +1,5 @@
 pkgname=geezkey
-pkgver=1.2.0rc3
+pkgver=1.2.0rc4
 pkgrel=1
 pkgdesc="Customizable Amharic keyboard for Linux"
 arch=('any')

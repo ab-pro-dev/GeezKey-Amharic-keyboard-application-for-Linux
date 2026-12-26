@@ -103,15 +103,13 @@ An interactive visual editor for customizing the active keyboard layout:
 
 ### 4. Shortcuts
 Explains input-source switching and lets you customize letter shortcuts:
-- **Switching between English and Amharic**: Uses your desktop's input-source controls (such as `Super+Space` or the top-bar language indicator). Includes an **Open Keyboard Settings** button to launch your desktop's keyboard settings.
+- **Switching between English and Amharic**: Uses your desktop's input-source controls (such as `Super+Space` or the top-bar language indicator). When GeezKey detects a supported settings tool, **Open Keyboard Settings** opens it. Your desktop controls the switching shortcut.
 - **Letter shortcuts**: Lists and edits customizable `Ctrl+Shift+<key>` and `Ctrl+Shift+Alt+<key>` shortcuts (for labialized Ethiopic letters like `ኋ`, `ሏ`, `ሟ`, `ጧ`) while GeezKey Amharic input is active.
-- *(Note: This page manages GNOME's desktop-wide input switcher; it has no effect on non-GNOME desktop environments).*
 
 ### 5. Preferences
 Configures application behavior and appearance:
 - **Theme**: Select between **System**, **Light**, and **Dark** themes. The color scheme updates live across the application and persists to `config.json`.
 - **Compose Wait Time**: Adjust the wait time window for vowel composition (range: 200 ms to 5000 ms, default: 1500 ms). Changes are saved to `config.json` and apply automatically when you click into any text field.
-- **On-Screen Keyboard**: A preview toggle that saves a boolean setting (`enable_osk`) to `config.json`. *(Note: A virtual on-screen keyboard is not implemented yet).*
 - **Launch on Login**: Enables or disables background startup by managing `~/.config/autostart/geezkey.desktop`.
 
 ### 6. About
@@ -222,30 +220,16 @@ The engine logs lifecycle events, layout reloads, and error messages to:
 
 ---
 
-## Tested Environments
+## Linux compatibility
 
-GeezKey has been tested and verified in the following environment:
-- **Operating System**: Ubuntu 26.04.1 LTS (Resolute Raccoon)
-- **Session Type**: Wayland
-- **Desktop Environment**: GNOME (ubuntu:GNOME)
-- **Python Version**: 3.14.4
-- **Verification**: Package installation (`.deb`), upgrade over an older package (such as 1.0.0-rc1), package removal, engine registration in IBus, input source switching, text typing in a GTK text editor, a web browser field, and a terminal emulator, background autostart, layout switching, and automated test suite.
-
-### Untested Environments
-
-The following environments have **not** been tested:
-- X11 display server sessions
-- Other Linux distributions (Debian, Linux Mint, Kali Linux, Fedora, etc.)
-- Other desktop environments (KDE Plasma, XFCE, MATE, Cinnamon, etc.)
-- Electron-based desktop applications
-- Applications without preedit support
-
----
+See the [installation guide](installation.md#tested-environments) for desktop
+test results and a short typing test. If input switching fails, run
+`geezkey --diagnose` from a terminal in your desktop session.
 
 ## Known Limitations
 
 - **IBus only**: Requires the IBus input method framework.
-- **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
-- **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
+- **On-screen keyboard** is unavailable.
+- **Autostart file persistence**: Removing the package removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
 - **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (e.g., `Super+Space` or the language indicator). GeezKey does not modify system input-switching shortcuts.
 - **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts (except configured `Ctrl+Shift` / `Ctrl+Shift+Alt` letter shortcuts).
