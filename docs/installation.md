@@ -4,6 +4,10 @@ This guide covers installing, configuring, upgrading, launching, and uninstallin
 
 ## Install or upgrade
 
+Use the [public installation page](https://ab-pro-dev.github.io/geezkey-apt/)
+for signed APT, DNF or pacman repository setup. The instructions below also
+cover downloaded files for users with access to the private GitHub releases.
+
 GeezKey requires a Linux desktop using IBus, Python 3.11 or newer, PyGObject,
 GTK 4.6 or newer and Libadwaita 1.4 or newer. Your package manager resolves
 dependencies from your configured repositories. GeezKey does not support Fcitx5.
@@ -151,12 +155,29 @@ Earlier releases were tested in a live desktop session with the following setup.
 
 ### Cross-distribution verification
 
-All five [RC4 package jobs](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51935839826)
-passed. On Ubuntu 26.04, RC4 produced ሰላም in a GTK text view, Chrome input
-and xterm in an isolated X11 session. In Ubuntu 24.04 and Kali rolling QEMU
-guests, the same engine passed GTK typing, Backspace, switching to English
-and application launch under Xvfb. These tests use distribution filesystems
-with a shared kernel. Full desktop login and compositor behavior can differ.
+The [1.2.0 tag build](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51941583414)
+passed all five distribution jobs and the download verification job. A separate
+QEMU test upgraded RC4 to the tagged packages and exercised IBus through a
+GTK text view under Xvfb. Each guest produced ሰላም, cancelled a pending letter
+with Backspace, switched to English, typed `test` and launched GeezKey.
+
+| Guest userspace | Package | Additional observations |
+| --- | --- | --- |
+| Ubuntu 24.04 | Debian | Custom H produced ለ with E. After restoring the default layout and refocusing, HE produced ሀ. |
+| Debian trixie and Kali rolling | Same Debian download | Both upgraded from RC4. |
+| Fedora 44 | RPM | The minimal X11 image lacked setxkbmap. The active engine and typed output confirmed successful switching. |
+| Arch Linux | Arch package | The stable version sorted after RC4. |
+| CachyOS desktop image 260809 | Arch package | The older image needed compatible GLib and GTK packages and software rendering in the VM. Update rolling systems together. |
+
+These guests used one Ubuntu kernel and distribution-specific filesystems.
+The checks cover isolated X11 input and application launch. They do not
+establish login, GPU or Wayland behavior in full desktop sessions. On the
+Ubuntu 26.04 host, RC4 produced ሰላም in a GTK text view, Chrome and xterm
+under isolated X11. Autostart configuration and minimized launch were tested
+separately without signing the user out.
+
+Separate Ubuntu, Fedora and Arch containers upgraded RC4 through the live
+signed APT, DNF and pacman repositories.
 
 ### Desktop checks for each target
 

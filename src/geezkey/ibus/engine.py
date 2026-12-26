@@ -189,9 +189,6 @@ def decide_commit(
 
 def init_mapping_engine(config_dir: Path | None = None) -> ComposeEngine:
     """Initialize ConfigManager and load the currently active layout into a ComposeEngine."""
-    if config_dir is None:
-        config_dir = Path.home() / ".config" / "geezkey"
-
     cm = ConfigManager(config_dir)
     cm.ensure_initialized()
 
@@ -272,7 +269,7 @@ class GeezKeyEngine(IBus.Engine):
 
         cm = getattr(self, "config_manager", None) or GeezKeyEngine.config_manager
         if cm is None:
-            cm = ConfigManager(Path.home() / ".config" / "geezkey")
+            cm = ConfigManager()
             cm.ensure_initialized()
             GeezKeyEngine.config_manager = cm
 
@@ -373,7 +370,7 @@ class GeezKeyEngine(IBus.Engine):
         """Check layout signature and reload mapping engine if layout changed."""
         cm = getattr(self, "config_manager", None) or GeezKeyEngine.config_manager
         if cm is None:
-            cm = ConfigManager(Path.home() / ".config" / "geezkey")
+            cm = ConfigManager()
             cm.ensure_initialized()
             GeezKeyEngine.config_manager = cm
 
@@ -651,7 +648,7 @@ def main() -> None:
         sys.exit(1)
 
     # Pre-initialize mapping engine
-    cm = ConfigManager(Path.home() / ".config" / "geezkey")
+    cm = ConfigManager()
     cm.ensure_initialized()
     engine = init_mapping_engine(cm.config_dir)
     GeezKeyEngine.config_manager = cm

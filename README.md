@@ -13,9 +13,10 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 
 ## Quick Install
 
-On Ubuntu, Debian and Kali, follow the [one-time signed APT repository setup](https://github.com/ab-pro-dev/geezkey-apt#one-time-setup).
-Then run `sudo apt install geezkey`. Future versions published to this repository
-are available through APT updates.
+Follow the [one-time repository setup](https://ab-pro-dev.github.io/geezkey-apt/)
+for your distribution. Use `sudo apt install geezkey` on Ubuntu, Debian or Kali,
+`sudo dnf install geezkey` on Fedora, or `sudo pacman -Syu geezkey` on Arch
+and CachyOS. The pacman command includes a full system upgrade.
 
 ### Installing downloaded files
 

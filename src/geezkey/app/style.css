@@ -22,10 +22,6 @@
 @define-color app_text @window_fg_color;
 @define-color muted_text alpha(currentColor, 0.65);
 
-@media (prefers-color-scheme: dark) {
-    @define-color indigo_text #A5B4FC;
-}
-
 /* Base window & content styling: solid, non-transparent background */
 window,
 window.background {

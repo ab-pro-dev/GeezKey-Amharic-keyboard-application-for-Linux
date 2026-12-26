@@ -95,7 +95,9 @@ def _check_output_for_criticals(combined_output: str) -> list[str]:
     violations: list[str] = []
     lines = combined_output.splitlines()
     for line in lines:
-        if "GLib-CRITICAL" in line:
+        if "Theme parser error: style.css:" in line:
+            violations.append(f"GeezKey stylesheet failed to load: {line}")
+        elif "GLib-CRITICAL" in line:
             violations.append(f"Forbidden GLib-CRITICAL: {line}")
         elif "GLib-GIO-CRITICAL" in line or "Gio-CRITICAL" in line:
             violations.append(f"Forbidden Gio-CRITICAL: {line}")

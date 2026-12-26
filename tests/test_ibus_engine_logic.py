@@ -506,3 +506,21 @@ def test_ibus_engine_unmapped_key_commits_pending(tmp_path):
 
 
 
+
+
+def test_engine_loads_the_desktop_apps_xdg_layout(tmp_path, monkeypatch):
+    from geezkey.core.config_manager import ConfigManager
+    from geezkey.core.layout_manager import create_layout, set_active_layout
+    from geezkey.ibus.engine import init_mapping_engine
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "preferences"))
+    cm = ConfigManager()
+    cm.ensure_initialized()
+    assert create_layout(cm, "custom").ok
+    layout, _ = cm.load_layout("custom")
+    layout["layers"]["base"]["KEY_H"] = layout["layers"]["base"]["KEY_L"]
+    assert cm.save_layout("custom", layout).ok
+    assert set_active_layout(cm, "custom").ok
+    assert init_mapping_engine().layout["layers"]["base"]["KEY_H"][0] == "ለ"
+    assert not (tmp_path / ".config/geezkey").exists()

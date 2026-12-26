@@ -77,7 +77,19 @@ class GeezKeyApplication(BaseApp):
                 css_file = Path(__file__).resolve().parent / "app" / "style.css"
                 if css_file.is_file():
                     provider = Gtk.CssProvider()
-                    provider.load_from_path(str(css_file))
+                    # Older GTK 4 releases cannot parse prefers-color-scheme.
+                    if HAS_ADW:
+                        css = css_file.read_bytes()
+
+                        def update_palette(manager: Adw.StyleManager, *_args: object) -> None:
+                            palette = b"indigo_text_dark" if manager.get_dark() else b"indigo_text_light"
+                            provider.load_from_data(css + b"\n@define-color indigo_text @" + palette + b";")
+
+                        manager = Adw.StyleManager.get_default()
+                        update_palette(manager)
+                        manager.connect("notify::dark", update_palette)
+                    else:
+                        provider.load_from_path(str(css_file))
                     Gtk.StyleContext.add_provider_for_display(
                         display,
                         provider,
