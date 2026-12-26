@@ -265,6 +265,9 @@ h2 span {
 h2 {
   font-size: clamp(46px, 5vw, 74px);
 }
+#try h2 {
+  font-size: clamp(60px, 6.7vw, 96px);
+}
 p {
   color: var(--muted);
   margin: 24px 0;
