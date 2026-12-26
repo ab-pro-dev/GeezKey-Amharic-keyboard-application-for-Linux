@@ -279,7 +279,7 @@ button.keyboard-key.key-empty:hover,
     border-color: alpha(currentColor, 0.50);
 }
 
-/* State 3: Fixed vowel key (light indigo tint in both themes) */
+/* Fixed vowels */
 button.keyboard-key.key-fixed,
 .key-fixed {
     background-color: rgba(79, 70, 229, 0.15);
@@ -288,16 +288,16 @@ button.keyboard-key.key-fixed,
 
 window.light button.keyboard-key.key-fixed,
 window.light .key-fixed {
-    background-color: #EEF2FF;
-    border: 1px solid #818CF8;
-    color: #3730A3;
+    background-color: #FFF2CF;
+    border: 1px solid #DCAA49;
+    color: #754408;
 }
 
 window.dark button.keyboard-key.key-fixed,
 window.dark .key-fixed {
-    background-color: #262354;
-    border: 1px solid #6366F1;
-    color: #C7D2FE;
+    background-color: #48351C;
+    border: 1px solid #A87933;
+    color: #FFDC91;
 }
 
 .key-fixed-tag,
@@ -605,3 +605,54 @@ viewswitcherbar.icon-only label {
     border-top: 1px solid alpha(currentColor, 0.14);
     padding: 8px 14px;
 }
+
+/* Desktop navigation and practice */
+.app-navigation { padding: 12px; }
+.app-navigation button { padding: 10px 12px; border-radius: 10px; }
+.app-navigation separator { margin: 8px 4px; }
+.app-navigation button.current, .guide-tile.matched {
+    background-color: alpha(@primary_indigo, 0.13);
+    color: @indigo_text_light;
+    font-weight: bold;
+}
+window.dark .app-navigation button.current, window.dark .guide-tile.matched {
+    background-color: alpha(@indigo_text_dark, 0.16);
+    color: @indigo_text_dark;
+}
+.greeting.ethiopic {
+    font-size: 3.6em;
+    font-weight: 800;
+    color: @indigo_text_light;
+    margin-bottom: 6px;
+}
+window.dark .greeting, window.dark .guide-tile .ethiopic { color: @indigo_text_dark; }
+.input-mode {
+    font-weight: bold;
+    border-radius: 20px;
+    padding: 6px 12px;
+    background-color: alpha(#efa117, 0.18);
+}
+.input-mode.ready { background-color: alpha(#25b77c, 0.16); }
+.practice {
+    background-color: @view_bg_color;
+    border: 1px solid alpha(currentColor, 0.16);
+    border-radius: 16px;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.06);
+}
+.practice:focus-within { border-color: @primary_indigo; outline: 1px solid @primary_indigo; }
+.practice .try-it-view, .practice-placeholder {
+    padding: 18px 20px;
+    border: none;
+    font-size: 1.8em;
+    background-color: transparent;
+}
+.practice-placeholder { color: alpha(@view_fg_color, 0.65); font-size: 1.35em; }
+.practice-footer { padding: 6px 12px; }
+.guide-tile { padding: 6px; border-radius: 10px; font-weight: 600; }
+.guide-tile .ethiopic { font-size: 1.9em; color: @indigo_text_light; }
+button.keyboard-key { padding: 3px; min-width: 0; border-radius: 8px; }
+button.keyboard-key .ethiopic { font-size: 1.55em; font-weight: bold; }
+button.keyboard-key:disabled label { opacity: 1; }
+button.keyboard-key:active { box-shadow: inset 0 2px 3px alpha(black, 0.16); }
+button.form-tile .ethiopic { font-size: 1.6em; }
+button.form-tile .form-shortcut { font-size: 0.85em; }

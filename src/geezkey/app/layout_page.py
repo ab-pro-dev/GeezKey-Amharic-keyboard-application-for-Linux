@@ -16,8 +16,9 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
+from geezkey.app.vowel_guide import VowelGuide, get_quick_guide_data
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.validation import ALLOWED_KEYS
 from geezkey.core.vowels import get_all_vowel_keys
@@ -174,15 +175,7 @@ class LayoutPage(Gtk.Box):
         self._current_unit_width: int = 46
         self._key_buttons: list[tuple[Gtk.Button, float]] = []
 
-        self.connect("map", self._on_map)
         self._build_ui()
-
-    def _on_map(self, *_: Any) -> None:
-        root = self.get_root()
-        if root and hasattr(root, "get_width"):
-            w = root.get_width()
-            if w > 0:
-                self.set_available_width(w)
 
     def reload_layout(self, layout_key: str | None = None) -> None:
         """Reload the layout data and refresh the visual preview."""
@@ -248,7 +241,7 @@ class LayoutPage(Gtk.Box):
 
         title_label = Gtk.Label()
         title_label.set_markup(
-            f"<span size='large' weight='bold'>{layout_name}</span>"
+            f"<span size='large' weight='bold'>{GLib.markup_escape_text(layout_name)}</span>"
         )
         header_box.append(title_label)
 
@@ -272,6 +265,10 @@ class LayoutPage(Gtk.Box):
         self.kb_box.set_margin_top(8)
         self.kb_box.set_margin_bottom(12)
 
+        self.guide = VowelGuide()
+        self.guide.set_visible(False)
+        self._selected = None
+        self._families = {}
         rows = build_keyboard_rows(self.layout_data)
         for row in rows:
             row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -285,6 +282,13 @@ class LayoutPage(Gtk.Box):
 
         self.chart_scroller.set_child(self.kb_box)
         content_box.append(self.chart_scroller)
+        if self._families:
+            content_box.append(Gtk.Label(
+                label="Select a consonant to see its vowel combinations.", wrap=True
+            ))
+            content_box.append(self.guide)
+            initial = self._families.get("h") or next(iter(self._families.values()))
+            initial.emit("clicked")
 
         if HAS_ADW:
             clamp = Adw.Clamp()
@@ -301,6 +305,13 @@ class LayoutPage(Gtk.Box):
 
         self.append(page_scroller)
 
+    def _show_family(self, button: Gtk.Button, items: list[tuple[str, str]]) -> None:
+        if self._selected:
+            self._selected.remove_css_class("key-selected")
+        button.add_css_class("key-selected")
+        self._selected = button
+        self.guide.display(items)
+
     def _create_key_widget(self, key: dict[str, Any]) -> Gtk.Widget:
         evdev_name = key.get("evdev_name")
         label = key["label"]
@@ -308,8 +319,14 @@ class LayoutPage(Gtk.Box):
 
         btn = Gtk.Button()
         btn.add_css_class("keyboard-key")
-        btn.set_sensitive(False)
-        btn.set_can_focus(False)
+        letter = label.lower()
+        items = get_quick_guide_data(self.layout_data, letter) if len(letter) == 1 else None
+        if items:
+            self._families[letter] = btn
+            btn.connect("clicked", self._show_family, items)
+        else:
+            btn.set_can_target(False)
+            btn.set_focusable(False)
 
         vowels = get_all_vowel_keys(self.layout_data) if isinstance(self.layout_data, dict) else set()
         if evdev_name and evdev_name in ALLOWED_KEYS:
@@ -346,18 +363,17 @@ class LayoutPage(Gtk.Box):
         # Latin label
         lbl_latin = Gtk.Label()
         lbl_latin.add_css_class("key-latin-label")
-        lbl_latin.set_markup(f"<span size='x-small'>{label}</span>")
+        lbl_latin.set_text(label)
         content.append(lbl_latin)
 
         # Amharic character
         lbl_amharic = Gtk.Label()
         lbl_amharic.add_css_class("ethiopic")
         if base_char:
-            lbl_amharic.set_markup(
-                f"<span size='large' weight='bold'>{base_char}</span>"
-            )
+            lbl_amharic.set_text(base_char)
         else:
             lbl_amharic.set_text(" ")
+        lbl_amharic.set_visible(bool(base_char))
         content.append(lbl_amharic)
 
         btn.set_child(content)
