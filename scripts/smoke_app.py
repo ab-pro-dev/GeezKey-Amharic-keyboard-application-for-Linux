@@ -39,11 +39,13 @@ def _run_worker(case: str, config_dir: Path) -> int:
     except (ValueError, ImportError):
         HAS_ADW = False
 
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gio, GLib, Gtk
 
     from geezkey.main import create_application
 
     app = create_application()
+    # A running desktop instance must not consume the isolated test activation.
+    app.set_flags(app.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
     window_verified = False
 
     def on_check() -> bool:

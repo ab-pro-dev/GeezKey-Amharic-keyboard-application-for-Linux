@@ -19,7 +19,7 @@ are available through APT updates.
 
 ### Installing downloaded files
 
-For [1.2.0-rc4](docs/release-notes-1.2.0-rc4.md), choose the package for your distribution from [Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases). In the download folder, run the matching command.
+For [1.2.0](docs/release-notes-1.2.0.md), choose the package for your distribution from [Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases). In the download folder, run the matching command.
 
 | Distribution | Install command |
 | --- | --- |
@@ -45,10 +45,10 @@ For detailed setup and upgrade instructions, see the [Installation Guide](docs/i
 
 ## Linux compatibility
 
-GeezKey requires IBus. Earlier desktop testing covered Ubuntu with GNOME on
-Wayland. The [cross-distribution test run](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51844604063)
-passed package and automated tests on Ubuntu, Debian, Kali, Fedora and Arch
-before the RC4 version change. Live typing with RC4 still needs verification.
+GeezKey requires IBus. The 1.2.0 engine passed isolated X11 tests for
+Amharic typing, Backspace and input switching. Desktop integration varies.
+See the [compatibility notes](docs/installation.md#tested-environments) and
+[report problems](https://github.com/ab-pro-dev/geezkey-apt/issues).
 
 If GeezKey is missing from your input sources, run `geezkey --diagnose` in
 your desktop session and follow the [activation steps](docs/installation.md#enabling-the-engine).

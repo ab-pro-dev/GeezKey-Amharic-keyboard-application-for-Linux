@@ -83,7 +83,7 @@ def test_packaging_ibus_component_template():
     content = component_template.read_text(encoding="utf-8")
     assert "<exec>@BINDIR@/geezkey-engine</exec>" in content
     assert "<name>org.freedesktop.IBus.GeezKey</name>" in content
-    assert "<version>1.2.0~rc4</version>" in content
+    assert "<version>1.2.0</version>" in content
     assert "Packaging Template" in content
     assert "src/geezkey/ibus/component.xml" in content
 
@@ -116,7 +116,7 @@ def test_rendered_ibus_component_xml():
 
     ver_elem = root.find("version")
     assert ver_elem is not None
-    assert ver_elem.text == "1.2.0~rc4"
+    assert ver_elem.text == "1.2.0"
 
     engines = root.findall(".//engine/name")
     engine_names = [e.text for e in engines]
@@ -170,7 +170,7 @@ def test_arch_packaging_files_exist_and_use_portable_component_path():
     assert "/usr/share/applications/org.geezkey.GeezKey.desktop" in content
 
 
-@pytest.mark.parametrize("args", [[], ["--tag", "v1.2.0-rc4"]])
+@pytest.mark.parametrize("args", [[], ["--tag", "v1.2.0"]])
 def test_packaging_validation_command_passes(args):
     """Run the repository-level packaging validation command."""
     checker = REPO_ROOT / "scripts" / "check_packaging.py"

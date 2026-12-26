@@ -151,17 +151,12 @@ Earlier releases were tested in a live desktop session with the following setup.
 
 ### Cross-distribution verification
 
-The [five Linux CI jobs](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51844604063)
-passed on commit `dd67ba2` before the RC4 version change. Ubuntu 24.04,
-Debian trixie, Kali rolling, Fedora 44 and Arch Linux each built and installed
-their own package in a container. Tests covered the IBus registry, application
-logic and GTK widgets under Xvfb. These jobs did not test a shared release
-download across distributions or typing in a logged-in desktop.
-
-For RC4 the local Debian build passed, APT simulated upgrading RC3 to RC4,
-and all 666 local tests passed. RC4 package checks across distributions and
-live desktop tests are still pending. CachyOS was outside the CI matrix.
-Only its live image was inspected.
+All five [RC4 package jobs](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51935839826)
+passed. On Ubuntu 26.04, RC4 produced ሰላም in a GTK text view, Chrome input
+and xterm in an isolated X11 session. In Ubuntu 24.04 and Kali rolling QEMU
+guests, the same engine passed GTK typing, Backspace, switching to English
+and application launch under Xvfb. These tests use distribution filesystems
+with a shared kernel. Full desktop login and compositor behavior can differ.
 
 ### Desktop checks for each target
 
