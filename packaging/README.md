@@ -49,3 +49,31 @@ To reproduce one job locally from the repository root, run
 ```bash
 docker run --rm --volume "$PWD:/source:ro" fedora:44 bash /source/scripts/ci_linux.sh
 ```
+
+### Release builds
+
+A push of a tag beginning with `v` runs the Linux matrix. The workflow checks
+the tag against the version in `pyproject.toml` before building. For example,
+`1.2.0rc4` requires `v1.2.0-rc4`. A stable `1.2.0` requires `v1.2.0`.
+
+For a rehearsal without creating a tag, select **Actions → Linux packages and
+tests → Run workflow** and choose the branch. Tag runs, manual runs and pushes to `release/*` branches upload
+each package after its own installation and test steps pass.
+
+| Builder | File inside the workflow artifact |
+| --- | --- |
+| Ubuntu 24.04 | `geezkey.deb` |
+| Fedora 44 | `geezkey.rpm` |
+| Arch Linux | `geezkey.pkg.tar.zst` |
+
+Download and extract the artifacts from the run summary. Wait for all five
+jobs to succeed before using the files for a release. Debian and Kali build
+their own test packages independently. Other branch pushes and pull requests run
+tests without uploading packages. This workflow does not publish a release.
+
+Each builder verifies the package name and version and saves a SHA256 digest
+alongside the package. After all five jobs pass, the verification job downloads
+the three packages, compares them with the original digests and uploads
+`SHA256SUMS`. Extract all four artifacts into one directory and run
+`sha256sum --check SHA256SUMS`. All three files must report `OK`.
+Use packages and checksums from the same run.

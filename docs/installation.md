@@ -2,67 +2,41 @@
 
 This guide covers installing, configuring, upgrading, launching, and uninstalling GeezKey on Linux.
 
-## Requirements
+## Install or upgrade
 
-- **Linux Operating System** (tested on Ubuntu 26.04.1 LTS)
-- **IBus Daemon** (`ibus`)
-- **Python 3.11+** (system Python 3; tested with Python 3.14.4)
-- **GTK 4 and Libadwaita** (`gir1.2-gtk-4.0`, `gir1.2-adw-1`, `python3-gi`)
+GeezKey requires a Linux desktop using IBus, Python 3.11 or newer, PyGObject,
+GTK 4.6 or newer and Libadwaita 1.4 or newer. Your package manager resolves
+dependencies from your configured repositories. GeezKey does not support Fcitx5.
 
-All dependencies are automatically resolved when installing via the Debian package.
+Choose the package for your distribution from [GitHub Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases).
+Open a terminal in the folder containing the download and run **one** command.
 
-## Installing the Debian Package
+| Distribution | Install or upgrade |
+| --- | --- |
+| Ubuntu, Debian, Kali | `sudo apt install ./geezkey.deb` |
+| Fedora | `sudo dnf install ./geezkey.rpm` |
+| Arch Linux | `sudo pacman -U ./geezkey.pkg.tar.zst` |
 
-Download the `.deb` package (e.g., `geezkey_1.2.0~rc1-1_all.deb`) and install it using `apt`:
+The `./` selects the file in your current folder. The shorter command
+`sudo apt install geezkey` only works if a configured APT repository provides
+GeezKey. Downloading a release does not add a repository.
 
-```bash
-sudo apt install ./geezkey_1.2.0~rc1-1_all.deb
-```
+Starting with RC4, each download keeps the same filename across versions.
+For upgrades, use a fresh download folder to avoid installing an older copy.
+The version is stored inside the package. Earlier releases use versioned
+filenames, so substitute the name of the file you downloaded.
 
-This installs:
-- `/usr/bin/geezkey` — The GTK 4 / Libadwaita configuration application
-- `/usr/bin/geezkey-engine` — The IBus engine launcher
-- `/usr/share/applications/org.geezkey.GeezKey.desktop` — Desktop menu launcher
-- `/usr/share/ibus/component/geezkey.xml` — System IBus component registration
-- `/usr/lib/python3/dist-packages/geezkey/` — Python application package, core engine, and bundled default vowel layout
+Native packages install the app, engine, desktop launcher and IBus registration.
+Continue to [Enabling the Engine](#enabling-the-engine). For source builds,
+see the [packaging guide](../packaging/README.md).
 
-## Fedora and Arch packaging
+### Upgrading from 1.0.0-rc1
 
-GeezKey also includes native package definitions for Fedora and Arch Linux:
-
-- Fedora: `packaging/fedora/geezkey.spec`
-- Arch and Arch-based distributions: `packaging/arch/PKGBUILD`
-
-These definitions install the same console entry points, desktop launcher, icons,
-and IBus component as the Debian package. They are intended to be built from a
-release source archive and still require IBus to be enabled in the user's desktop
-session.
-
-Fedora packages use `python3-gobject`, `python3-ibus`, `gtk4`, `libadwaita`, and
-`ibus`. Arch packages use `python-gobject`, `gtk4`, `libadwaita`, and `ibus`.
-Package names are distribution-specific; do not copy the Debian dependency names
-to another distribution.
-
-## Upgrading from Older Versions (such as 1.0.0-rc1)
-
-To upgrade an existing installation:
-
-1. Install the newer package directly over the old version:
-   ```bash
-   sudo apt install ./geezkey_1.2.0~rc1-1_all.deb
-   ```
-2. Restart IBus to ensure the running daemon loads the updated engine:
-   ```bash
-   ibus restart
-   ```
-3. **One-Time Automatic Migration**:
-   When the GeezKey application starts for the first time after upgrading from 1.0.0-rc1:
-   - The application detects that the active layout is an older v1 layout.
-   - It creates a safety backup of your configuration at `~/.config/geezkey/config.json.pre-vowel.bak`.
-   - It installs the bundled v2 layout as `~/.config/geezkey/layouts/vowel.json` (without overwriting if one already exists).
-   - It switches the active layout to `vowel` and marks migration as complete in preferences.
-   - **Your existing v1 layout files remain completely untouched on disk.**
-   - The engine automatically translates legacy v1 layout files in memory, so custom legacy files remain readable if needed, although the graphical editor exclusively manages modern v2 vowel layouts.
+On first launch with an active v1 layout, GeezKey backs up your configuration
+to `~/.config/geezkey/config.json.pre-vowel.bak` and switches to the v2
+`vowel` layout. It creates `~/.config/geezkey/layouts/vowel.json` only if
+missing. The engine can still read your original v1 layouts. The graphical
+editor edits v2 layouts only.
 
 ## Registering a manual installation
 
@@ -116,12 +90,13 @@ After installing or upgrading the package, ensure the IBus daemon recognizes the
    You should see `geezkey - GeezKey (Amharic)`.
    Run `geezkey --diagnose` to compare the XML location with live registration.
 
-3. **Add GeezKey in Desktop Settings**:
-   - In GNOME: Open **Settings** > **Keyboard**.
-   - Under **Input Sources**, click **Add...** (`+`).
-   - Click the three vertical dots (`⋮`) or search for **Amharic**.
-   - Select **GeezKey (Amharic)** and click **Add**.
-   *(Note: Menu names and navigation steps may vary slightly depending on your GNOME version.)*
+3. Add **GeezKey (Amharic)** as an input method.
+   - On GNOME, open **Settings > Keyboard > Input Sources**, choose **Add** and search for **Amharic**.
+   - On desktops using standalone IBus, run `ibus-setup`, open **Input Method** and choose **Add**. If IBus is inactive, enable it in your desktop's input method settings and sign back in.
+
+4. Switch to GeezKey using your desktop or IBus input switcher. With the
+   default layout, type `selam` followed by a space in a text editor. You
+   should see **ሰላም** followed by a space.
 
 ## Launching GeezKey
 
@@ -142,17 +117,18 @@ This creates a user-level autostart entry at `~/.config/autostart/geezkey.deskto
 
 ## Uninstalling GeezKey
 
-To remove the package from your system:
-
-```bash
-sudo apt remove geezkey
-```
+| Distribution | Remove the package |
+| --- | --- |
+| Ubuntu, Debian, Kali | `sudo apt remove geezkey` |
+| Fedora | `sudo dnf remove geezkey` |
+| Arch Linux | `sudo pacman -R geezkey` |
 
 ### Complete Cleanup
 
-Package removal cleanly uninstalls system binaries and component XML files, but preserves user configurations and caches in accordance with Debian policy.
+Removing the package leaves your personal files in place. **The following
+commands permanently delete your layouts, settings, backups and logs.**
+Export any layouts you want to keep first.
 
-To remove all remaining user data and autostart files:
 ```bash
 # Remove user configuration, backups, and custom layouts
 rm -rf ~/.config/geezkey
@@ -166,7 +142,7 @@ rm -f ~/.config/autostart/geezkey.desktop
 
 ## Tested Environments
 
-GeezKey has been tested and verified in the following environment:
+Earlier releases were tested in a live desktop session with the following setup.
 - **Operating System**: Ubuntu 26.04.1 LTS (Resolute Raccoon)
 - **Display Server / Session Type**: Wayland
 - **Desktop Environment**: GNOME (ubuntu:GNOME)
@@ -175,15 +151,17 @@ GeezKey has been tested and verified in the following environment:
 
 ### Cross-distribution verification
 
-Checks on 2026-12-25 used GeezKey 1.2.0rc3. The Ubuntu desktop results
-above come from earlier release testing.
+The [five Linux CI jobs](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51844604063)
+passed on commit `dd67ba2` before the RC4 version change. Ubuntu 24.04,
+Debian trixie, Kali rolling, Fedora 44 and Arch Linux each built and installed
+their own package in a container. Tests covered the IBus registry, application
+logic and GTK widgets under Xvfb. These jobs did not test a shared release
+download across distributions or typing in a logged-in desktop.
 
-| Target | Evidence from this checkout | Remaining checks |
-| --- | --- | --- |
-| Ubuntu 26.04.1 | Built and extracted the Debian package. IBus read the component into a temporary registry. The packaged engine composed `selam` as ሰላም and loaded a customized layout and the restored default. | Repeat live input switching and typing with the new build. |
-| Kali 2026.2 amd64, XFCE/X11 | APT simulated installation from an empty package state using only the installer’s main package index and the local GeezKey package, with recommendations disabled. The solution included XFCE 4.20.4, Xorg, IBus 1.5.34, GTK 4.22.4, Libadwaita 1.9.0, Python 3.13.9 and Noto fonts. | Install the package and test a logged-in XFCE session. |
-| CachyOS desktop 260809, KDE Plasma | The live image contains Python and PyGObject. Its package database lacks GTK 4, Libadwaita and IBus. | Install dependencies and the Arch package on an installed system, then test Plasma. |
-| Fedora GNOME and KDE, Arch Linux | CI jobs are defined. No target build or desktop results are available yet. | Verify the native packages and run the desktop checks below. |
+For RC4 the local Debian build passed, APT simulated upgrading RC3 to RC4,
+and all 666 local tests passed. RC4 package checks across distributions and
+live desktop tests are still pending. CachyOS was outside the CI matrix.
+Only its live image was inspected.
 
 ### Desktop checks for each target
 
@@ -201,23 +179,14 @@ above come from earlier release testing.
 5. Record each result separately, including the application and any failed
    step. Verify package removal in the disposable test environment.
 
-### Untested Environments
-
-The following environments have **not** been tested:
-- X11 display server sessions
-- Other Linux distributions (Debian, Linux Mint, Kali Linux, Fedora, etc.)
-- Other desktop environments (KDE Plasma, XFCE, MATE, Cinnamon, etc.)
-- Electron-based desktop applications
-- Applications without preedit support
-
-Native Fedora and Arch package definitions are now present, but runtime typing
-has not yet been verified on those distributions. Kali Linux remains a target for
-the next compatibility test, especially XFCE/X11.
+Please include the desktop and session type when reporting results. Testing
+is especially useful on XFCE/X11, KDE Plasma, and in Electron applications
+or applications without preedit support.
 
 ## Known Limitations
 
 - **IBus only**: Requires the IBus input method framework.
-- **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
-- **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
+- **On-screen keyboard** is unavailable.
+- **Autostart file persistence**: Removing the package removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
 - **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (e.g., `Super+Space` or the top-bar language indicator). GeezKey does not modify system input-switching shortcuts.
 - **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts (except configured `Ctrl+Shift` / `Ctrl+Shift+Alt` letter shortcuts).

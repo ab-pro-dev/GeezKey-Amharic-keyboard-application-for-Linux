@@ -163,9 +163,14 @@ def check_arch_syntax() -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--tag", help="Require a matching release tag, e.g. v1.2.0-rc4")
+    args = parser.parse_args()
 
     errors = [f"missing required file: {name}" for name in check_files()]
+    if args.tag is not None:
+        expected = "v" + re.sub(r"rc(\d+)$", r"-rc\1", read_project_version())
+        if args.tag != expected:
+            errors.append(f"Expected release tag {expected}, got {args.tag}")
     if not errors:
         errors.extend(check_metadata())
         errors.extend(check_arch_syntax())

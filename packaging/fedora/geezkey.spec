@@ -1,5 +1,5 @@
 Name:           geezkey
-Version:        1.2.0~rc3
+Version:        1.2.0~rc4
 Release:        1%{?dist}
 Summary:        Customizable Amharic keyboard for Linux
 License:        MIT
@@ -65,5 +65,8 @@ done
 %{_datadir}/icons/hicolor/*/apps/*.png
 
 %changelog
+* Fri Dec 25 2026 GeezKey Maintainers - 1.2.0~rc4-1
+- Prepare cross-distribution release candidate.
+
 * Fri Dec 25 2026 GeezKey Maintainers - 1.2.0~rc3-1
 - Add initial Fedora packaging.

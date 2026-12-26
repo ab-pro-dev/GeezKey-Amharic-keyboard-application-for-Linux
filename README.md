@@ -13,18 +13,22 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 
 ## Quick Install
 
-Download the Debian package (`.deb`) from the releases page and install it using `apt`:
+For [1.2.0-rc4](docs/release-notes-1.2.0-rc4.md), choose the package for your distribution from [Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases). In the download folder, run the matching command.
 
-```bash
-sudo apt install ./geezkey_1.2.0.rc3-1_all.deb
-```
+| Distribution | Install command |
+| --- | --- |
+| Ubuntu, Debian, Kali | `sudo apt install ./geezkey.deb` |
+| Fedora | `sudo dnf install ./geezkey.rpm` |
+| Arch Linux | `sudo pacman -U ./geezkey.pkg.tar.zst` |
+
+For older releases, use the actual filename you downloaded.
 
 For detailed setup and upgrade instructions, see the [Installation Guide](docs/installation.md).
 
 ## Quick Start
 
 1. **Activate the engine**: After installation, run `ibus restart` (or log out and back in).
-2. **Add input source**: Open **Settings > Keyboard**, select **Add Input Source**, search for **Amharic**, and choose **GeezKey (Amharic)**.
+2. On GNOME, add **GeezKey (Amharic)** under **Settings > Keyboard > Input Sources**. On desktops using standalone IBus, run `ibus-setup` and add it under **Input Method**.
 3. **Switch and type**: Switch to GeezKey using your desktop's input switcher (e.g., `Super+Space`) and begin typing:
    - Type `h` then `e` to produce `ሀ`, `h` then `u` to produce `ሁ`, `h` then `i` to produce `ሂ`.
    - Type `h` then `a` to produce `ሃ`.
@@ -33,29 +37,21 @@ For detailed setup and upgrade instructions, see the [Installation Guide](docs/i
    - With no consonant pending, plain vowel keys type the `አ` family (`e`=`አ`, `u`=`ኡ`, `i`=`ኢ`, `a`=`ኣ`, `ee`=`ኤ`, `aa`=`እ`, `o`=`ኦ`), and Shift+vowel keys type the `ዐ` family (`Shift+e`=`ዐ`, `Shift+u`=`ዑ`, `Shift+i`=`ዒ`, `Shift+a`=`ዓ`, `Shift+e Shift+e`=`ዔ`, `Shift+a Shift+a`=`ዕ`, `Shift+o`=`ዖ`). Both tables are customizable under **Key Assignments > Vowel keys** (**Change family...** / **Add table**).
 4. **Manage layouts & preferences**: Open the **GeezKey** application from your application menu or terminal (`geezkey`) to customize key assignments, adjust wait time, or import layouts.
 
-## Tested Environments
+## Linux compatibility
 
-GeezKey has been tested and verified in the following environment:
-- **Operating System**: Ubuntu 26.04.1 LTS (Resolute Raccoon)
-- **Session Type**: Wayland
-- **Desktop Environment**: GNOME (ubuntu:GNOME)
-- **Python Version**: 3.14.4
-- **Verification**: Package installation (`.deb`), upgrade over an older package (such as 1.0.0-rc1), package removal, engine registration in IBus, input source switching, text typing in a GTK text editor, a web browser field, and a terminal emulator, background autostart, layout switching, and automated test suite.
+GeezKey requires IBus. Earlier desktop testing covered Ubuntu with GNOME on
+Wayland. The [cross-distribution test run](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/actions/runs/51844604063)
+passed package and automated tests on Ubuntu, Debian, Kali, Fedora and Arch
+before the RC4 version change. Live typing with RC4 still needs verification.
 
-### Untested Environments
-
-The following environments have **not** been tested:
-- X11 display server sessions
-- Other Linux distributions (Debian, Linux Mint, Kali Linux, Fedora, etc.)
-- Other desktop environments (KDE Plasma, XFCE, MATE, Cinnamon, etc.)
-- Electron-based desktop applications
-- Applications without preedit support
+If GeezKey is missing from your input sources, run `geezkey --diagnose` in
+your desktop session and follow the [activation steps](docs/installation.md#enabling-the-engine).
 
 ## Known Limitations
 
 - **IBus only**: GeezKey requires the IBus input method framework (Fcitx5 is not supported).
-- **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
-- **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
+- **On-screen keyboard** is unavailable.
+- **Autostart file persistence**: Removing the package removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
 - **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (for example `Super+Space` or the top-bar language indicator on GNOME/Ubuntu). The Shortcuts page links to your system keyboard settings and manages GeezKey's customizable letter shortcuts (`Ctrl+Shift+<key>` / `Ctrl+Shift+Alt+<key>`).
 - **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts.
 
