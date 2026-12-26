@@ -431,6 +431,7 @@ p {
   grid-template-columns: 0.86fr 1fr;
 }
 .examples {
+  margin-top: 24px;
   flex-wrap: wrap;
   gap: 9px;
 }
