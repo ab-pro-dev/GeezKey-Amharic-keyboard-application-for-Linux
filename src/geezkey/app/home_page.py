@@ -17,11 +17,11 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gio, Gtk, Pango
+from gi.repository import Gdk, Gio, Gtk, Pango
 
 from geezkey.core.compose_settings import read_timeout_ms
 from geezkey.core.config_manager import ConfigManager
-from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
+from geezkey.app.vowel_guide import VowelGuide, get_quick_guide_data
 from geezkey.core.layout_manager import (
     create_layout,
     delete_layout,
@@ -34,6 +34,7 @@ from geezkey.core.layout_manager import (
     set_active_layout,
 )
 from geezkey.services.input_source_service import (
+    MODE_AMHARIC, MODE_LABELS, MODE_UNKNOWN,
     find_component_xml,
     format_component_status,
     get_current_mode_label_cross_desktop,
@@ -188,42 +189,6 @@ def get_home_page_data(
     }
 
 
-def get_quick_guide_data(layout_data: dict[str, Any] | None) -> list[tuple[str, str]] | None:
-    """Extract (combination_key_string, ethiopic_char) pairs for KEY_H from layout.
-
-    Pure function: reads KEY_H forms 1 to 7 from layers.base and combinations from
-    vowels and double_press tables. Returns None if KEY_H has no family.
-    """
-    if not isinstance(layout_data, dict):
-        return None
-
-    layers = layout_data.get("layers", {})
-    if not isinstance(layers, dict):
-        return None
-
-    base_layer = layers.get("base", {})
-    if not isinstance(base_layer, dict):
-        return None
-
-    h_family = base_layer.get("KEY_H")
-    if not isinstance(h_family, list) or len(h_family) < 7:
-        return None
-
-    seqs = get_vowel_sequences(layout_data)
-
-    c_key = "h"
-    items: list[tuple[str, str]] = []
-    for form_num in (1, 2, 3, 4, 5, 6, 7):
-        char = str(h_family[form_num - 1])
-        if form_num == 6:
-            items.append((c_key, char))
-        elif form_num in seqs:
-            parts = [c_key] + [key_to_typing_char(k) for k in seqs[form_num]]
-            items.append(("+".join(parts), char))
-
-    return items
-
-
 def get_try_it_hint(layout_data: dict[str, Any] | None) -> str:
     """Return the Try it hint text derived from the layout's vowel table."""
     items = get_quick_guide_data(layout_data)
@@ -376,112 +341,80 @@ if HAS_ADW:
                 ibus_output=self.ibus_output,
             )
 
-            # 1. Status Cards Grid
-            status_group = Adw.PreferencesGroup(title="Status Overview")
-
             mode_text = get_current_mode_label_cross_desktop(self._settings)
             self.mode_row = Adw.ActionRow(title="Input Mode", subtitle=mode_text)
             self.active_row = Adw.ActionRow(
                 title="Active Layout", subtitle=data["active_layout_key"]
             )
 
-            self.status_flowbox = Gtk.FlowBox()
-            self.status_flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
-            self.status_flowbox.set_max_children_per_line(2)
-            self.status_flowbox.set_min_children_per_line(1)
-            self.status_flowbox.set_column_spacing(12)
-            self.status_flowbox.set_row_spacing(12)
-            self.status_flowbox.set_homogeneous(True)
-            self.status_flowbox.set_hexpand(True)
-
-            # Card 1: Input Mode
-            card_mode, self.card_mode_val, _ = _create_status_card(
-                "Input Mode",
-                mode_text,
-                "Current desktop input source",
+            welcome = Adw.PreferencesGroup()
+            self.heading = Gtk.Box(spacing=8)
+            greeting = Gtk.Label(label="ሰላም", xalign=0, hexpand=True)
+            greeting.add_css_class("ethiopic")
+            greeting.add_css_class("greeting")
+            self.heading.append(greeting)
+            self.card_mode_val = Gtk.Label(
+                label=mode_text, valign=Gtk.Align.CENTER, halign=Gtk.Align.START
             )
-            self.status_flowbox.append(card_mode)
+            self.card_mode_val.add_css_class("input-mode")
+            self.heading.append(self.card_mode_val)
+            welcome.add(self.heading)
+            self.instructions = Gtk.Label(xalign=0, wrap=True, margin_top=6)
+            welcome.add(self.instructions)
+            self.card_mode_val.connect("notify::label", self._update_instructions)
+            self._update_instructions()
+            self.add(welcome)
 
-            # Card 2: Active Layout
-            card_layout, self.card_layout_val, _ = _create_status_card(
-                "Active Layout",
-                data["active_layout_key"],
-                data["active_layout_name"],
-            )
-            self.status_flowbox.append(card_layout)
-
-            # Card 3: Engine Status
-            eng_val = (
-                "Registered"
-                if data["engine_registered"]
-                else ("Installed" if data["component_installed"] else "Not Registered")
-            )
-            eng_desc = (
-                "Registered in ibus list-engine"
-                if data["engine_registered"]
-                else data["component_status_text"]
-            )
-            card_eng, self.card_eng_val, _ = _create_status_card(
-                "Engine Status",
-                eng_val,
-                eng_desc,
-            )
-            self.status_flowbox.append(card_eng)
-
-            # Card 4: Wait Time
-            card_wait, self.card_wait_val, _ = _create_status_card(
-                "Wait Time",
-                f"{data.get('wait_time_ms', 1500)} ms",
-                "Vowel timeout (in Preferences)",
-            )
-            self.status_flowbox.append(card_wait)
-
-            status_group.add(self.status_flowbox)
-            self.add(status_group)
-
-            # 2. Quick Guide Group
-            self.quick_guide_group = Adw.PreferencesGroup(title="Quick guide")
-            self.quick_guide_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            self.quick_guide_card.add_css_class("quick-guide-card")
-
-            self.quick_guide_content_box = Gtk.FlowBox()
-            self.quick_guide_content_box.set_selection_mode(Gtk.SelectionMode.NONE)
-            self.quick_guide_content_box.set_column_spacing(16)
-            self.quick_guide_content_box.set_row_spacing(8)
-            self.quick_guide_content_box.set_max_children_per_line(7)
-            self.quick_guide_content_box.set_min_children_per_line(1)
-
-            self.quick_guide_card.append(self.quick_guide_content_box)
+            self.quick_guide_group = Adw.PreferencesGroup(title="Vowel guide")
+            self.quick_guide_card = VowelGuide()
             self.quick_guide_group.add(self.quick_guide_card)
-            self.add(self.quick_guide_group)
-
-            # 3. Try It Group
-            self.try_it_group = Adw.PreferencesGroup(
-                title="Try it",
-                description="Switch to GeezKey input and type here.",
-            )
-            btn_clear = Gtk.Button(label="Clear")
-            btn_clear.connect("clicked", self._on_try_it_clear_clicked)
-            self.try_it_group.set_header_suffix(btn_clear)
-
-            scrolled_try_it = Gtk.ScrolledWindow()
-            scrolled_try_it.set_min_content_height(96)
-            scrolled_try_it.set_hexpand(True)
-            self.try_it_view = Gtk.TextView()
-            self.try_it_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            practice = Adw.PreferencesGroup()
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            card.add_css_class("practice")
+            scroller = Gtk.ScrolledWindow(min_content_height=132, hexpand=True)
+            self.try_it_view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
             self.try_it_view.add_css_class("ethiopic")
             self.try_it_view.add_css_class("try-it-view")
+            self.try_it_view.update_property([Gtk.AccessibleProperty.LABEL], ["Typing practice"])
             self.try_it_buffer = self.try_it_view.get_buffer()
-            scrolled_try_it.set_child(self.try_it_view)
-            self.try_it_group.add(scrolled_try_it)
-            self.add(self.try_it_group)
-
+            scroller.set_child(self.try_it_view)
+            overlay = Gtk.Overlay(child=scroller)
+            self.placeholder = Gtk.Label(
+                label="Start typing here…", can_target=False, xalign=0, valign=Gtk.Align.START
+            )
+            self.placeholder.add_css_class("practice-placeholder")
+            overlay.add_overlay(self.placeholder)
+            card.append(overlay)
+            card.append(Gtk.Separator())
+            footer = Gtk.Box(spacing=8)
+            footer.add_css_class("practice-footer")
+            footer.append(Gtk.Image(icon_name="input-keyboard-symbolic"))
+            self.card_layout_val = Gtk.Label(
+                label=data["active_layout_key"], hexpand=True, xalign=0,
+                ellipsize=Pango.EllipsizeMode.END,
+            )
+            footer.append(self.card_layout_val)
+            self.clear_button = Gtk.Button(label="Clear")
+            self.clear_button.add_css_class("flat")
+            self.clear_button.connect("clicked", self._on_try_it_clear_clicked)
+            footer.append(self.clear_button)
+            card.append(footer)
+            practice.add(card)
+            self.add(practice)
+            self.add(self.quick_guide_group)
+            self.try_it_buffer.connect("changed", self._sync_practice)
+            self.try_it_view.connect("preedit-changed", self._on_preedit)
+            self._preediting = False
+            self._sync_practice()
+            keys = Gtk.EventControllerKey()
+            keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+            keys.connect("key-pressed", self._preview_key)
+            self.try_it_view.add_controller(keys)
             self._update_quick_guide()
 
             # 4. Available Layouts Group
             self.layouts_group = Adw.PreferencesGroup(
                 title="Available Layouts",
-                description="Layouts installed in configuration directory",
             )
 
             # Group action buttons
@@ -518,17 +451,20 @@ if HAS_ADW:
             self._rebuild_layout_rows(data["available_layouts"], data["active_layout_key"])
             self.add(self.layouts_group)
 
-            # 3. IBus Integration Group
-            ibus_group = Adw.PreferencesGroup(
-                title="IBus Configuration Status",
-                description="System integration and component registration",
+            ibus_group = Adw.PreferencesGroup()
+            details = Adw.ExpanderRow(title="Keyboard details")
+            details.add_row(self.mode_row)
+            details.add_row(self.active_row)
+            self.timeout_row = Adw.ActionRow(
+                title="Vowel timeout", subtitle=f"{data.get('wait_time_ms', 1500)} ms"
             )
-
+            details.add_row(self.timeout_row)
+            ibus_group.add(details)
             comp_row = Adw.ActionRow(
                 title="Component XML",
                 subtitle=data["component_status_text"],
             )
-            ibus_group.add(comp_row)
+            details.add_row(comp_row)
 
             eng_status = (
                 "Registered (found in ibus list-engine)"
@@ -539,14 +475,20 @@ if HAS_ADW:
                 title="Engine Registration",
                 subtitle=eng_status,
             )
-            ibus_group.add(eng_row)
+            details.add_row(eng_row)
             self.add(ibus_group)
+            self.connect("map", self._refresh_practice)
+
+        def _refresh_practice(self, _page: Gtk.Widget) -> None:
+            # Assignments and Preferences can change while Home is hidden.
+            self.timeout_row.set_subtitle(f"{read_timeout_ms(self.config_manager.config_file)} ms")
+            self._update_quick_guide()
 
         def set_narrow_mode(self, is_narrow: bool) -> None:
             """Adjust layout elements for narrow (< 640px) vs wide display."""
-            if hasattr(self, "status_flowbox"):
-                self.status_flowbox.set_max_children_per_line(1 if is_narrow else 2)
-
+            self.heading.set_orientation(
+                Gtk.Orientation.VERTICAL if is_narrow else Gtk.Orientation.HORIZONTAL
+            )
             if hasattr(self, "layouts_group") and hasattr(self, "header_btn_box") and hasattr(self, "narrow_btn_row"):
                 if is_narrow:
                     if self.layouts_group.get_header_suffix() == self.header_btn_box:
@@ -577,7 +519,7 @@ if HAS_ADW:
                     if is_active:
                         badge = Gtk.Label(label="Active")
                         badge.add_css_class("accent")
-                        badge.add_css_class("dim-label")
+                        badge.add_css_class("active-layout")
                         row.add_suffix(badge)
                     else:
                         btn_set_active = Gtk.Button(label="Set Active")
@@ -628,49 +570,64 @@ if HAS_ADW:
                 self.status_row.set_title(message)
                 self.status_row.set_visible(bool(message))
 
+        def _update_instructions(self, *_: Any) -> None:
+            mode = self.card_mode_val.get_label()
+            if mode == MODE_LABELS[MODE_AMHARIC]:
+                self.card_mode_val.add_css_class("ready")
+                message = "Type a consonant, then a vowel to change its sound."
+            else:
+                self.card_mode_val.remove_css_class("ready")
+                message = "Select GeezKey in your desktop’s input menu to type in Amharic."
+            self.card_mode_val.set_visible(mode != MODE_LABELS[MODE_UNKNOWN])
+            self.instructions.set_text(message)
+
+        def _on_preedit(self, _view: Gtk.TextView, text: str) -> None:
+            self._preediting = bool(text)
+            self._sync_practice()
+
+        def _sync_practice(self, *_: Any) -> None:
+            empty = self.try_it_buffer.get_char_count() == 0
+            self.placeholder.set_visible(empty and not self._preediting)
+            self.clear_button.set_sensitive(not empty)
+
+        def _preview_key(self, _ctrl, keyval: int, _code: int, state: int) -> bool:
+            # Observe only practice input. Let GTK and IBus handle composition.
+            if state & Gtk.accelerator_get_default_mod_mask():
+                return False
+            letter = chr(keyval) if Gdk.KEY_a <= keyval <= Gdk.KEY_z else ""
+            items = get_quick_guide_data(self._guide_layout, letter) if letter else None
+            if items:
+                self._render_guide(items)
+                self._sequence = letter
+            elif not letter:
+                self._sequence = ""
+            elif self._sequence:
+                self._sequence += "+" + letter
+                if not any(combo.startswith(self._sequence) for combo in self.quick_guide_card.tiles):
+                    self._sequence = ""
+            for combo, tile in self.quick_guide_card.tiles.items():
+                if combo == self._sequence:
+                    tile.add_css_class("matched")
+                else:
+                    tile.remove_css_class("matched")
+            return False
+
         def _update_quick_guide(self) -> None:
-            """Update quick guide card content or hide if KEY_H has no family."""
             active_key = get_active_layout_key(self.config_manager)
-            layout_data, _ = self.config_manager.load_layout(active_key)
-            if hasattr(self, "try_it_group"):
-                self.try_it_group.set_description(get_try_it_hint(layout_data))
-            if hasattr(self, "try_it_hint_label"):
-                self.try_it_hint_label.set_text(get_try_it_hint(layout_data))
-            items = get_quick_guide_data(layout_data)
-            if items is None:
-                if hasattr(self, "quick_guide_group"):
-                    self.quick_guide_group.set_visible(False)
-                if hasattr(self, "quick_guide_card"):
-                    self.quick_guide_card.set_visible(False)
-                return
+            self._guide_layout, _ = self.config_manager.load_layout(active_key)
+            self._render_guide(get_quick_guide_data(self._guide_layout))
 
-            if hasattr(self, "quick_guide_group"):
-                self.quick_guide_group.set_visible(True)
-            if hasattr(self, "quick_guide_card"):
-                self.quick_guide_card.set_visible(True)
-
-            if hasattr(self, "quick_guide_content_box"):
-                child = self.quick_guide_content_box.get_first_child()
-                while child is not None:
-                    next_child = child.get_next_sibling()
-                    self.quick_guide_content_box.remove(child)
-                    child = next_child
-
-                for combo, char in items:
-                    item_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
-                    lbl_latin = Gtk.Label(label=f"{combo} = ")
-                    lbl_latin.add_css_class("quick-guide-item")
-                    lbl_ethiopic = Gtk.Label(label=char)
-                    lbl_ethiopic.add_css_class("quick-guide-item")
-                    lbl_ethiopic.add_css_class("ethiopic")
-                    item_box.append(lbl_latin)
-                    item_box.append(lbl_ethiopic)
-                    self.quick_guide_content_box.append(item_box)
+        def _render_guide(self, items: list[tuple[str, str]] | None) -> None:
+            self._sequence = ""
+            self.quick_guide_group.set_visible(bool(items))
+            self.quick_guide_card.display(items)
 
         def _on_try_it_clear_clicked(self, _btn: Gtk.Button) -> None:
             """Clear the Try It scratchpad buffer."""
             if hasattr(self, "try_it_buffer") and self.try_it_buffer is not None:
                 self.try_it_buffer.set_text("")
+                self._render_guide(get_quick_guide_data(self._guide_layout))
+                self.try_it_view.grab_focus()
 
         def refresh_layouts_list(self) -> None:
             """Refresh the available layouts list and active layout display."""

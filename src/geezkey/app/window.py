@@ -15,7 +15,7 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gdk, GObject, Gtk
+from gi.repository import Gdk, Gio, GObject, Gtk
 
 from geezkey.app.about_page import AboutPage, get_app_logo_image, get_app_version
 from geezkey.app.assignments_page import AssignmentsPage
@@ -42,7 +42,7 @@ if HAS_ADW:
             super().__init__(application=application, **kwargs)
             self.set_title("GeezKey")
             self.set_icon_name(APP_ID)
-            self.set_default_size(1000, 700)
+            self.set_default_size(1100, 760)
             self.set_size_request(360, 480)
 
             toolbar_view = Adw.ToolbarView()
@@ -59,7 +59,21 @@ if HAS_ADW:
             self.header_title_label.set_valign(Gtk.Align.CENTER)
             brand_box.append(self.header_title_label)
 
-            getattr(header, "pack_start")(brand_box)
+            sidebar = Adw.ToolbarView()
+            side_header = Adw.HeaderBar()
+            side_header.set_title_widget(brand_box)
+            sidebar.add_top_bar(side_header)
+            self.split = Adw.OverlaySplitView()
+            self.split.set_min_sidebar_width(212)
+            self.split.set_max_sidebar_width(212)
+            self.split.set_sidebar_width_unit(Adw.LengthUnit.PX)
+            self.split.set_sidebar(sidebar)
+            toggle = Gtk.ToggleButton(icon_name="sidebar-show-symbolic", tooltip_text="Toggle sidebar")
+            self.split.bind_property(
+                "show-sidebar", toggle, "active",
+                GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.BIDIRECTIONAL,
+            )
+            getattr(header, "pack_start")(toggle)
 
             stack = Adw.ViewStack()
             self.stack = stack
@@ -118,15 +132,6 @@ if HAS_ADW:
                 "about": "About",
             }
 
-            self.page_short_titles: dict[str, str] = {
-                "home": "Home",
-                "layout": "Layout",
-                "assignments": "Keys",
-                "shortcuts": "Shortcuts",
-                "preferences": "Prefs",
-                "about": "About",
-            }
-
             self._stack_pages = {}
             self._stack_pages["home"] = stack.add_titled_with_icon(
                 self.home_page, "home", "Home", "user-home-symbolic"
@@ -161,17 +166,31 @@ if HAS_ADW:
 
             page_titles = self.page_full_titles
 
-            self.switcher_title = Adw.ViewSwitcherTitle(stack=stack)
-            self.switcher_title.set_property("title", "Home")
-            header.set_title_widget(self.switcher_title)
+            title = Adw.WindowTitle(title="Home")
+            header.set_title_widget(title)
+            nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            nav.add_css_class("app-navigation")
+            sidebar.set_content(nav)
+            self.nav_buttons = {}
 
-            self.switcher_bar = Adw.ViewSwitcherBar(stack=stack)
-            self.switcher_title.bind_property(
-                "title-visible",
-                self.switcher_bar,
-                "reveal",
-                GObject.BindingFlags.SYNC_CREATE,
-            )
+            def navigate(_button: Gtk.Button, name: str) -> None:
+                if self.split.get_collapsed():
+                    self.split.set_show_sidebar(False)
+                stack.set_visible_child_name(name)
+
+            for name, page in self._stack_pages.items():
+                if name == "preferences":
+                    nav.append(Gtk.Box(vexpand=True))
+                    nav.append(Gtk.Separator())
+                row = Gtk.Box(spacing=12)
+                row.append(Gtk.Image(icon_name=page.get_icon_name()))
+                row.append(Gtk.Label(label=page_titles[name]))
+                button = Gtk.Button(child=row)
+                button.add_css_class("flat")
+                button.connect("clicked", navigate, name)
+                nav.append(button)
+                self.nav_buttons[name] = button
+            self.nav_buttons["home"].add_css_class("current")
 
             self._previous_page = self.home_page
             self._switching = False
@@ -182,11 +201,9 @@ if HAS_ADW:
 
                 new_child = stk.get_visible_child()
                 child_name = stk.get_visible_child_name() or "home"
-                page_title = page_titles.get(child_name, "GeezKey")
-                self.switcher_title.set_property("title", page_title)
-
                 if (
-                    self._previous_page == self.assignments_page
+                    new_child != self.assignments_page
+                    and self._previous_page == self.assignments_page
                     and self.assignments_page.has_unsaved_changes()
                 ):
                     self._switching = True
@@ -195,15 +212,19 @@ if HAS_ADW:
 
                     def on_discard() -> None:
                         self._previous_page = new_child
-                        self._switching = True
                         stk.set_visible_child(new_child)
-                        self._switching = False
 
                     self.assignments_page.prompt_unsaved_changes(
                         parent_window=self, on_discard=on_discard
                     )
                     return
 
+                title.set_title(page_titles[child_name])
+                for name, button in self.nav_buttons.items():
+                    if name == child_name:
+                        button.add_css_class("current")
+                    else:
+                        button.remove_css_class("current")
                 self._previous_page = new_child
                 if new_child == self.layout_page and hasattr(self.layout_page, "reload_layout"):
                     self.layout_page.reload_layout()
@@ -217,46 +238,26 @@ if HAS_ADW:
             stack.connect("notify::visible-child", on_visible_child_changed)
 
             toolbar_view.add_top_bar(header)
-            toolbar_view.add_bottom_bar(self.switcher_bar)
 
             self.toast_overlay = Adw.ToastOverlay()
             self.toast_overlay.set_child(stack)
             toolbar_view.set_content(self.toast_overlay)
 
-            self.set_content(toolbar_view)
+            self.split.set_content(toolbar_view)
+            self.set_content(self.split)
+            self.split.connect("notify::show-sidebar", self._on_window_resized)
 
-            try:
-                bp_900 = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 900px"))
-                bp_900.add_setter(self.header_title_label, "visible", False)
-                self.add_breakpoint(bp_900)
-
-                bp_640 = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 640px"))
-
-                def _on_narrow_applied(*_: Any) -> None:
-                    if hasattr(self.home_page, "set_narrow_mode"):
-                        self.home_page.set_narrow_mode(True)
-                    if hasattr(self.assignments_page, "set_narrow_mode"):
-                        self.assignments_page.set_narrow_mode(True)
-
-                def _on_narrow_unapplied(*_: Any) -> None:
-                    if hasattr(self.home_page, "set_narrow_mode"):
-                        self.home_page.set_narrow_mode(False)
-                    if hasattr(self.assignments_page, "set_narrow_mode"):
-                        self.assignments_page.set_narrow_mode(False)
-
-                bp_640.connect("apply", _on_narrow_applied)
-                bp_640.connect("unapply", _on_narrow_unapplied)
-                self.add_breakpoint(bp_640)
-            except Exception:
-                pass
-
-            def _on_realize(*_: Any) -> None:
-                surface = self.get_surface()
-                if surface is not None:
-                    surface.connect("notify::width", lambda *_: self._on_window_resized())
-                self._on_window_resized()
-
-            self.connect("realize", _on_realize)
+            compact = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 919px"))
+            compact.add_setter(self.split, "collapsed", True)
+            compact.add_setter(self.split, "show-sidebar", False)
+            self.add_breakpoint(compact)
+            narrow = Adw.Breakpoint.new(Adw.breakpoint_condition_parse("max-width: 639px"))
+            narrow.add_setter(self.split, "collapsed", True)
+            narrow.add_setter(self.split, "show-sidebar", False)
+            narrow.connect("apply", lambda *_: self._set_narrow(True))
+            narrow.connect("unapply", lambda *_: self._set_narrow(False))
+            self.add_breakpoint(narrow)
+            self.connect("notify::default-width", self._on_window_resized)
             self._on_window_resized()
 
             self._allow_close = False
@@ -297,57 +298,16 @@ if HAS_ADW:
                 return True
             return False
 
-        def set_default_size(self, width: int, height: int) -> None:
-            """Override set_default_size to dynamically update layout modes for new dimensions."""
-            super().set_default_size(width, height)
-            if hasattr(self, "switcher_bar") and hasattr(self, "_stack_pages"):
-                self._on_window_resized()
-
-        def _update_nav_titles(self, w: int) -> None:
-            if not hasattr(self, "switcher_bar") or not hasattr(self, "_stack_pages"):
-                return
-
-            def find_buttons(widget: Gtk.Widget) -> list[Gtk.Widget]:
-                btns = []
-                if "ViewSwitcherButton" in type(widget).__name__:
-                    btns.append(widget)
-                c = widget.get_first_child()
-                while c:
-                    btns.extend(find_buttons(c))
-                    c = c.get_next_sibling()
-                return btns
-
-            btns = find_buttons(self.switcher_bar)
-            order = ["home", "layout", "assignments", "shortcuts", "preferences", "about"]
-            for btn, k in zip(btns, order):
-                btn.set_tooltip_text(self.page_full_titles.get(k, ""))
-
-            if w < 480:
-                for k, page in self._stack_pages.items():
-                    page.set_title("")
-                self.switcher_bar.add_css_class("icon-only")
-            elif w < 900:
-                for k, page in self._stack_pages.items():
-                    page.set_title(self.page_short_titles.get(k, ""))
-                self.switcher_bar.remove_css_class("icon-only")
-            else:
-                for k, page in self._stack_pages.items():
-                    page.set_title(self.page_full_titles.get(k, ""))
-                self.switcher_bar.remove_css_class("icon-only")
+        def _set_narrow(self, narrow: bool) -> None:
+            self.home_page.set_narrow_mode(narrow)
+            self.assignments_page.set_narrow_mode(narrow)
 
         def _on_window_resized(self, *_: Any) -> None:
-            w = self.get_width()
-            if w <= 0:
-                w = self.get_default_size()[0]
-            self._update_nav_titles(w)
-            if hasattr(self.home_page, "set_narrow_mode"):
-                self.home_page.set_narrow_mode(w < 640)
-            if hasattr(self.assignments_page, "set_narrow_mode"):
-                self.assignments_page.set_narrow_mode(w < 640)
-            if hasattr(self.layout_page, "set_available_width"):
-                self.layout_page.set_available_width(w)
-            if hasattr(self.assignments_page, "set_available_width"):
-                self.assignments_page.set_available_width(w)
+            width = self.get_default_size()[0]
+            if width >= 920 and self.split.get_show_sidebar():
+                width -= int(self.split.get_max_sidebar_width())
+            self.layout_page.set_available_width(width)
+            self.assignments_page.set_available_width(width)
 
         def add_toast(self, toast: Adw.Toast) -> None:
             """Display an in-app toast notification."""

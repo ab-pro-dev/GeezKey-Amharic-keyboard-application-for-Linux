@@ -72,7 +72,7 @@ def calc_label_font_size(label_type: str, unit_width: int) -> int:
       - corner: 10 px
       - vowel: 11 px
     """
-    scale = max(1.0, unit_width / 32.0)
+    scale = max(1.0, unit_width / 44.0)
     if label_type == "modifier":
         return max(MIN_LABEL_SIZE_MODIFIER_PX, int(round(MIN_LABEL_SIZE_MODIFIER_PX * scale)))
     elif label_type == "vowel":
@@ -216,15 +216,7 @@ class AssignmentsPage(Gtk.Box):
         self._key_buttons: list[tuple[Gtk.Button, float]] = []
         self._modifier_labels: list[tuple[str, Gtk.Label]] = []
 
-        self.connect("map", self._on_map)
         self._load_session_and_build()
-
-    def _on_map(self, *_: Any) -> None:
-        root = self.get_root()
-        if root and hasattr(root, "get_width"):
-            w = root.get_width()
-            if w > 0:
-                self.set_available_width(w)
 
     def set_available_width(self, width: int) -> None:
         """Scale keyboard keys according to available window width."""
@@ -239,6 +231,7 @@ class AssignmentsPage(Gtk.Box):
 
     def set_narrow_mode(self, is_narrow: bool) -> None:
         """Switch between horizontal and stacked vertical layout for header buttons."""
+        self._narrow = is_narrow
         if hasattr(self, "header_box") and hasattr(self, "btn_flow"):
             if is_narrow:
                 self.header_box.set_orientation(Gtk.Orientation.VERTICAL)
@@ -321,6 +314,7 @@ class AssignmentsPage(Gtk.Box):
             return
 
         self._build_v2_ui()
+        self.set_narrow_mode(getattr(self, "_narrow", False))
 
     # =========================================================================
     # V2 UI Implementation (Libadwaita)
@@ -355,10 +349,6 @@ class AssignmentsPage(Gtk.Box):
         title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title_box.set_hexpand(True)
 
-        title_label = Gtk.Label(label="Key Assignments", halign=Gtk.Align.START)
-        title_label.add_css_class("title-2")
-        title_box.append(title_label)
-
         sub_label = Gtk.Label(
             label=f"Layout: {layout_name} · Vowel mode",
             halign=Gtk.Align.START,
@@ -369,12 +359,7 @@ class AssignmentsPage(Gtk.Box):
 
         self.header_box.append(title_box)
 
-        self.btn_flow = Gtk.FlowBox()
-        self.btn_flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.btn_flow.set_max_children_per_line(4)
-        self.btn_flow.set_min_children_per_line(1)
-        self.btn_flow.set_column_spacing(6)
-        self.btn_flow.set_row_spacing(6)
+        self.btn_flow = Gtk.Box(spacing=6)
         self.btn_flow.set_halign(Gtk.Align.END)
         self.btn_flow.set_valign(Gtk.Align.CENTER)
 
@@ -382,7 +367,8 @@ class AssignmentsPage(Gtk.Box):
         self.unsaved_indicator = Gtk.Label(label="● Unsaved changes")
         self.unsaved_indicator.add_css_class("unsaved-indicator")
         self.unsaved_indicator.set_visible(self.v2_session.is_dirty)
-        self.btn_flow.append(self.unsaved_indicator)
+        self.unsaved_indicator.set_halign(Gtk.Align.START)
+        title_box.append(self.unsaved_indicator)
 
         # Discard button (sensitive only when session is dirty)
         self.btn_discard = Gtk.Button(label="Discard changes")
@@ -699,7 +685,6 @@ class AssignmentsPage(Gtk.Box):
     ) -> tuple[Gtk.Button, Gtk.Label, Gtk.Label]:
         btn = Gtk.Button()
         btn.add_css_class("keyboard-key")
-        btn.set_can_focus(False)
 
         # Multiplier per key type
         mult = 1.0
@@ -795,7 +780,7 @@ class AssignmentsPage(Gtk.Box):
 
             if char_val:
                 btn.add_css_class("key-assigned")
-                lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
+                lbl_amharic.set_text(char_val)
                 btn.set_tooltip_text(f"{label} - {char_val}")
                 bottom_box.set_visible(True)
             else:
@@ -1244,7 +1229,7 @@ class AssignmentsPage(Gtk.Box):
 
             if char_val:
                 btn.add_css_class("key-assigned")
-                lbl_amharic.set_markup(f"<span size='medium' weight='bold'>{char_val}</span>")
+                lbl_amharic.set_text(char_val)
                 btn.set_tooltip_text(f"{label} - {char_val}")
                 if hasattr(lbl_amharic, "_bottom_box"):
                     lbl_amharic._bottom_box.set_visible(True)
