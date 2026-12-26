@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish the newest verified GeezKey release to APT
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/.local/lib/geezkey-apt-publisher/publish_apt.py
+TimeoutStartSec=12min
+NoNewPrivileges=yes

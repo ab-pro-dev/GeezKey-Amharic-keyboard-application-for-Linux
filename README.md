@@ -13,6 +13,12 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 
 ## Quick Install
 
+On Ubuntu, Debian and Kali, follow the [one-time signed APT repository setup](https://github.com/ab-pro-dev/geezkey-apt#one-time-setup).
+Then run `sudo apt install geezkey`. Future versions published to this repository
+are available through APT updates.
+
+### Installing downloaded files
+
 For [1.2.0-rc4](docs/release-notes-1.2.0-rc4.md), choose the package for your distribution from [Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases). In the download folder, run the matching command.
 
 | Distribution | Install command |
