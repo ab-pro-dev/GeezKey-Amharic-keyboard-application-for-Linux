@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GeezKey — Amharic keyboard for Linux</title>
+    <meta
+      name="description"
+      content="Type Amharic with your regular keyboard on Linux. Try GeezKey in your browser, explore the desktop app and install the free IBus input method."
+    />
+    <meta name="theme-color" content="#faf8f2" />
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="preload" href="assets/fonts/ethiopic.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="style.css" />
+    <script src="layout.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body id="top">
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></symbol>
+      <symbol id="keyboard" viewBox="0 0 24 24">
+        <rect x="1" y="5" width="22" height="14" rx="3" />
+        <path
+          d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15h8"
+        />
+      </symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="2" />
+        <path d="M4 16H3V3h13v1" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+    </svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="40" height="40" />GeezKey</a>
+      <nav aria-label="Main" id="nav">
+        <a href="#try">Try it</a><a href="#features">Features</a><a href="#install">Installation</a
+        ><a href="#faq">FAQ</a>
+      </nav>
+      <div class="header-actions">
+        <button id="theme-toggle" aria-label="Switch theme">
+          <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z" />
+          </svg>
+          <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+          </svg>
+        </button>
+        <a class="github" aria-label="GitHub" href="https://github.com/ab-pro-dev/geezkey-apt"
+          ><img src="assets/icons/github.svg" alt="" width="20" height="20" /><span>GitHub</span>
+          <svg class="icon"><use href="#external" /></svg
+        ></a>
+        <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18" /></svg>
+        </button>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero wrap">
+        <div class="message">
+          <h1>Type <em>Amharic</em><br />on Linux<span>.</span></h1>
+          <p>Write Amharic in your favorite Linux apps with the keyboard you already use.</p>
+          <div class="actions">
+            <a class="button primary" href="#install"
+              ><svg class="icon"><use href="#download" /></svg>Get GeezKey</a
+            >
+            <a class="button" href="#try"
+              ><svg class="icon"><use href="#keyboard" /></svg>Try typing</a
+            >
+          </div>
+          <div class="note">
+            <img src="assets/icons/linux.svg" alt="" width="20" height="20" /> Free · MIT licensed
+            <span>·</span> Powered by IBus
+          </div>
+        </div>
+        <div class="art" aria-label="Interactive Amharic keys. Press a key to try its sound." role="group">
+          <svg class="orbit" viewBox="0 0 600 540" aria-hidden="true">
+            <path
+              d="M54 329C-27 300 70 192 209 131S496 44 557 86C642 145 427 324 280 403S14 442 37 389"
+              fill="none"
+              stroke="#ac9d87"
+              stroke-width="1.5"
+              stroke-dasharray="5 7"
+            />
+            <path
+              fill="currentColor"
+              d="M91 78q2 25 24 27-22 2-24 27-3-25-25-27 22-2 25-27M535 432q2 16 17 18-15 1-17 18-2-17-17-18 15-2 17-18"
+            />
+            <path
+              fill="var(--ink)"
+              d="M120 55q1 12 12 13-11 1-12 13-1-12-12-13 11-1 12-13M502 449q2 21 20 22-18 2-20 22-2-20-20-22 18-1 20-22"
+            />
+          </svg>
+          <div class="keys">
+            <button data-key="he" title="Try he">
+              <span><small>H</small><b lang="am">ሀ</b></span>
+            </button>
+            <button data-key="le" title="Try le">
+              <span><small>L</small><b lang="am">ለ</b></span>
+            </button>
+            <button data-key="me" title="Try me">
+              <span><small>M</small><b lang="am">መ</b></span>
+            </button>
+            <button data-key="se" title="Try se">
+              <span><small>S</small><b lang="am">ሰ</b></span>
+            </button>
+          </div>
+        </div>
+      </section>
+      <div class="distros wrap" aria-label="Supported Linux distributions">
+        <span><img src="assets/icons/ubuntu.svg" alt="" />Ubuntu</span>
+        <span><img src="assets/icons/debian.svg" alt="" />Debian</span>
+        <span><img src="assets/icons/fedora.svg" alt="" />Fedora</span>
+        <span><img src="assets/icons/archlinux.svg" alt="" />Arch Linux</span>
+        <span><img src="assets/icons/kalilinux.svg" alt="" />Kali Linux</span>
+        <span><img src="assets/icons/cachyos.svg" alt="" />CachyOS</span>
+      </div>
+      <section id="try" class="wrap split">
+        <div>
+          <h2>Try it <em>here.</em></h2>
+          <p>
+            Type <strong>selam</strong> to write <span lang="am">ሰላም</span>, meaning hello. Add a vowel after
+            a consonant to change its sound.
+          </p>
+          <div class="examples" aria-label="Try an example">
+            <button data-key="selam">selam</button><button data-key="buna">buna</button
+            ><button data-key="melkam">melkam</button>
+          </div>
+        </div>
+        <div class="demo">
+          <label for="latin">Your keystrokes</label>
+          <input
+            id="latin"
+            placeholder="Type in English letters…"
+            value="selam"
+            maxlength="160"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="result">
+            <output for="latin" id="amharic" lang="am">ሰላም</output>
+            <button class="copy" data-copy="amharic" aria-label="Copy Amharic text">
+              <svg class="icon"><use href="#copy" /></svg>
+            </button>
+          </div>
+          <small>Default layout preview · Your text stays in this browser.</small>
+        </div>
+      </section>
+      <section id="features" class="band">
+        <div class="wrap">
+          <h2>Inside <em>GeezKey.</em></h2>
+          <div class="tour">
+            <div class="choices">
+              <button aria-pressed="true" data-screen="typing">
+                Practice typing<span
+                  >Follow the live vowel guide as you type and see the seven forms of a letter.</span
+                >
+              </button>
+              <button aria-pressed="false" data-screen="layout">
+                Explore the keyboard<span
+                  >Select a consonant to see which keys produce each Amharic sound.</span
+                >
+              </button>
+              <button aria-pressed="false" data-screen="assignments">
+                Make it yours<span>Reassign keys, edit vowel sequences and save your own layout.</span>
+              </button>
+            </div>
+            <figure>
+              <button id="expand" aria-label="Enlarge desktop screenshot">
+                <img
+                  loading="lazy"
+                  id="screen"
+                  src="assets/typing.png"
+                  alt="GeezKey typing practice with ሰላም and the vowel guide"
+                  width="1100"
+                  height="760"
+                /><svg class="icon"><use href="#external" /></svg>
+              </button>
+              <figcaption>Desktop redesign preview · The released version may look different.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+      <section class="wrap split" id="install">
+        <div>
+          <h2>Get <em>GeezKey.</em></h2>
+          <p>Choose your Linux distribution. GeezKey uses IBus to bring Amharic typing to your desktop.</p>
+        </div>
+        <div class="installer">
+          <label for="distro">Distribution</label>
+          <select id="distro">
+            <option value="apt">Ubuntu, Debian or Kali Linux</option>
+            <option value="dnf">Fedora</option>
+            <option value="pacman">Arch Linux or CachyOS</option>
+          </select>
+          <ol>
+            <li>
+              <a href="https://ab-pro-dev.github.io/geezkey-apt/" target="_blank" rel="noopener"
+                >Set up the signed repository <svg class="icon"><use href="#external" /></svg
+              ></a>
+              once for your distribution.
+            </li>
+            <li>
+              For subsequent installs, run
+              <div class="terminal">
+                <code id="command">sudo apt install geezkey</code
+                ><button class="copy" data-copy="command" aria-label="Copy install command">
+                  <svg class="icon"><use href="#copy" /></svg>
+                </button>
+              </div>
+              <small id="warning" hidden>This command also upgrades your full system.</small>
+            </li>
+            <li>
+              Sign out and back in. Add <strong>GeezKey (Amharic)</strong> in GNOME’s Keyboard settings or
+              under Input Method in <code>ibus-setup</code>.
+            </li>
+          </ol>
+        </div>
+      </section>
+      <section id="faq" class="wrap split">
+        <h2>Questions<span>?</span></h2>
+        <div>
+          <details>
+            <summary>How do I switch back to English?</summary>
+            <p>
+              Use your desktop’s input menu. GNOME often uses Super + Space. If that opens another app, assign
+              a shortcut under Keyboard → View and Customize Shortcuts → Typing.
+            </p>
+          </details>
+          <details>
+            <summary>Does GeezKey work offline?</summary>
+            <p>
+              Yes. After installation, the input engine processes your text locally. Keystroke logging is off
+              by default.
+            </p>
+          </details>
+          <details>
+            <summary>Can I use Fcitx5?</summary>
+            <p>
+              GeezKey requires IBus. If it doesn’t appear in your input menu, run
+              <code>geezkey --diagnose</code> in your desktop session to check the setup.
+            </p>
+          </details>
+          <details>
+            <summary>Where can I report a problem?</summary>
+            <p>
+              <a href="https://github.com/ab-pro-dev/geezkey-apt/issues">Open a GitHub issue</a> with your
+              distribution, desktop environment and steps to reproduce the issue.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="32" height="32" />GeezKey</a
+      ><span>© 2026 Abera Hagazi · MIT License</span><a href="#top">Back to top ↑</a>
+    </footer>
+    <dialog aria-label="Desktop screenshot">
+      <button aria-label="Close screenshot">
+        <svg class="icon"><use href="#plus" /></svg></button
+      ><img alt="" />
+    </dialog>
+    <div role="status" id="status"></div>
+  </body>
+</html>
