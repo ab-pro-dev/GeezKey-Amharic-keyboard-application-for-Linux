@@ -107,6 +107,14 @@ can then upgrade the package normally. This local source cannot discover
 new GitHub releases. To disable it, remove the local .sources file and
 run `sudo apt update`.
 
+### Publishing an update to the public APT repository
+
+The [public package repository](https://github.com/ab-pro-dev/geezkey-apt)
+serves the `apt/` directory from `main` via GitHub Pages. Use only the
+verified Debian release artifact and its matching SHA256 digest. Keep the
+private signing key and the application checkout out of the public repository.
+Back up the signing key securely. Plan rotation before 2029-12-25.
+
 ### Building an archive for hosting
 
 Use a dedicated signing key and a new output directory. Run as an
@@ -119,3 +127,13 @@ scripts/build_apt_repo.sh ./geezkey.deb "$SHA256" "$SIGNING_FINGERPRINT" ./archi
 Only the archive contents are intended for distribution. For a hosted
 source, verify the public key fingerprint independently and use a dedicated
 Signed-By keyring. Never reuse the laptop's local key for public releases.
+
+For the GeezKey archive, use fingerprint
+`8207760C4828529510B48C4044760CFA6F2C2E0A` and set `GNUPGHOME` to the
+maintainer's dedicated signing directory. Compare `archive/geezkey.gpg`
+with the existing public key before updating. Preserve previous versioned
+packages for clients with cached indexes. Copy the new versioned package
+and the four index files (`InRelease`, `Release`, `Packages`, `Packages.gz`)
+into the public checkout's `apt/` directory. Review and push that change
+to its main branch. After Pages deploys, run `sudo apt update` and check
+`apt-cache policy geezkey` against the expected version.
