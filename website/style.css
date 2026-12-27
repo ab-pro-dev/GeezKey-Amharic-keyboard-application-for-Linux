@@ -477,7 +477,7 @@ input:focus {
 }
 output {
   font:
-    630 clamp(36px, 4vw, 54px)/1.4 Ethiopic,
+    630 clamp(36px, 4vw, 54px) / 1.4 Ethiopic,
     Manrope,
     sans-serif;
   min-height: 1.4em;
@@ -530,7 +530,8 @@ dialog button:hover {
 figure {
   margin: 0;
 }
-#expand {
+#expand,
+.guide-image {
   display: block;
   position: relative;
   cursor: zoom-in;
@@ -545,6 +546,7 @@ dialog img {
   box-shadow: 0 20px 44px #38280c21;
 }
 #expand svg,
+.guide-image > .icon,
 dialog button {
   position: absolute;
   right: 12px;
@@ -556,7 +558,8 @@ dialog button {
   height: 40px;
   width: 40px;
 }
-#expand svg {
+#expand svg,
+.guide-image > .icon {
   top: auto;
   bottom: 12px;
 }
@@ -576,6 +579,8 @@ dialog::backdrop {
   background: #111b;
 }
 dialog button {
+  z-index: 1;
+  color: white;
   transform: rotate(45deg);
   display: grid;
   place-content: center;
@@ -853,5 +858,89 @@ footer .brand {
   }
   .github {
     padding: 12px;
+  }
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 4vw, 56px);
+  margin: 46px 0 36px;
+}
+.steps figure {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.steps figcaption {
+  text-align: left;
+  margin: 0;
+}
+#setup h3 {
+  font-size: clamp(20px, 1.7vw, 25px);
+  letter-spacing: -0.035em;
+  margin: 0;
+  color: var(--ink);
+}
+#setup p {
+  font-size: 17px;
+  max-width: 70ch;
+  margin: 8px 0 0;
+  font-weight: 500;
+}
+.guide-image {
+  aspect-ratio: 2;
+  overflow: hidden;
+  margin-top: auto;
+  border-radius: 16px;
+  background: #1e1e20;
+  box-shadow: 0 12px 28px #18171a15;
+}
+.shot {
+  position: relative;
+  display: block;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.shot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #ff793c;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.guide-image .shot {
+  position: absolute;
+}
+/* Zoom the original GNOME captures around the target. The dialog shows the entire image. */
+.keyboard .shot {
+  width: 248%;
+  left: -96.2%;
+  top: 0;
+}
+.amharic .shot {
+  width: 300%;
+  left: -100%;
+  top: -85%;
+}
+@media (max-width: 780px) {
+  .steps {
+    grid-template-columns: 1fr;
+    margin: 32px 0;
+    gap: 32px;
+  }
+  .guide-image > .icon {
+    height: 30px;
+    width: 30px;
+    padding: 7px;
+    right: 6px;
+    bottom: 6px;
   }
 }

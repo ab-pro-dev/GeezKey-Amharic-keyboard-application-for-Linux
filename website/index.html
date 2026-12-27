@@ -6,7 +6,7 @@
     <title>GeezKey — Amharic keyboard for Linux</title>
     <meta
       name="description"
-      content="Type Amharic with your regular keyboard on Linux. Try GeezKey in your browser, explore the desktop app and install the free IBus input method."
+      content="Customize your Amharic keyboard on Linux with GeezKey. Try GeezKey in your browser, explore the desktop app and install the free IBus input method."
     />
     <meta name="theme-color" content="#faf8f2" />
     <link rel="icon" href="assets/mark.svg" />
@@ -61,8 +61,10 @@
     <main id="main">
       <section class="hero wrap">
         <div class="message">
-          <h1>Type <em>Amharic</em><br />on Linux<span>.</span></h1>
-          <p>Write Amharic in your favorite Linux apps with the keyboard you already use.</p>
+          <h1>Type <em>Amharic</em><br />your way<span>.</span></h1>
+          <p>
+            Remap keys, customize vowel combinations, and save your own Amharic keyboard layouts on Linux.
+          </p>
           <div class="actions">
             <a class="button primary" href="#install"
               ><svg class="icon"><use href="#download" /></svg>Get GeezKey</a
@@ -211,10 +213,77 @@
               <small id="warning" hidden>This command also upgrades your full system.</small>
             </li>
             <li>
-              Sign out and back in. Add <strong>GeezKey (Amharic)</strong> in GNOME’s Keyboard settings or
-              under Input Method in <code>ibus-setup</code>.
+              Sign out and back in. On GNOME, <a href="#setup">follow the illustrated setup guide</a>. For
+              standalone IBus, run <code>ibus-setup</code> and add GeezKey under
+              <strong>Input Method</strong>.
             </li>
           </ol>
+        </div>
+      </section>
+      <section id="setup" class="band" aria-labelledby="setup-title">
+        <div class="wrap">
+          <h2 id="setup-title">Add GeezKey to <em>GNOME.</em></h2>
+          <div class="steps">
+            <figure>
+              <figcaption>
+                <h3>1. Open Keyboard settings</h3>
+                <p>
+                  Go to <strong>Settings → Keyboard</strong>. Under Input Sources, click
+                  <strong>Add Input Source</strong>.
+                </p>
+              </figcaption>
+              <button class="guide-image keyboard" aria-label="Enlarge step 1: Open Keyboard settings">
+                <span class="shot">
+                  <img
+                    src="assets/gnome-keyboard.png"
+                    loading="lazy"
+                    width="1907"
+                    height="1120"
+                    alt="GNOME Keyboard settings with Add Input Source below English (US)"
+                  />
+                  <svg viewBox="0 0 1907 1120" aria-hidden="true">
+                    <rect x="1019" y="223" width="216" height="61" rx="16" stroke-width="4" />
+                    <path d="M 828 275 Q 903 254 1012 254 M 976 228 L 1012 254 979 285" stroke-width="10" />
+                  </svg>
+                </span>
+                <svg class="icon" aria-hidden="true"><use href="#external" /></svg>
+              </button>
+            </figure>
+            <figure>
+              <figcaption>
+                <h3>2. Choose Amharic</h3>
+                <p>
+                  Select <strong>Amharic</strong> from the language list. If it’s missing, type Amharic in the
+                  search box.
+                </p>
+              </figcaption>
+              <button class="guide-image amharic" aria-label="Enlarge step 2: Choose Amharic">
+                <span class="shot">
+                  <img
+                    src="assets/gnome-amharic.png"
+                    loading="lazy"
+                    width="1907"
+                    height="1120"
+                    alt="The Add Input Source dialog with Amharic at the top of the language list"
+                  />
+                  <svg viewBox="0 0 1907 1120" aria-hidden="true">
+                    <rect x="871" y="438" width="155" height="52" rx="16" stroke-width="4" />
+                    <path
+                      d="M 1170 539 Q 1160 459 1040 463 M 1073 435 L 1040 463 1074 491"
+                      stroke-width="10"
+                    />
+                  </svg>
+                </span>
+                <svg class="icon" aria-hidden="true"><use href="#external" /></svg>
+              </button>
+            </figure>
+          </div>
+          <h3>3. Activate GeezKey</h3>
+          <p>
+            Select <strong>GeezKey (Amharic)</strong> and click <strong>Add</strong>. Switch to GeezKey using
+            the input menu in the top bar, then type <strong>selam</strong> to check for
+            <span lang="am">ሰላም</span>.
+          </p>
         </div>
       </section>
       <section id="faq" class="wrap split">
@@ -257,8 +326,9 @@
     </footer>
     <dialog aria-label="Desktop screenshot">
       <button aria-label="Close screenshot">
-        <svg class="icon"><use href="#plus" /></svg></button
-      ><img alt="" />
+        <svg class="icon"><use href="#plus" /></svg>
+      </button>
+      <div class="preview"></div>
     </dialog>
     <div role="status" id="status"></div>
   </body>

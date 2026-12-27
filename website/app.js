@@ -86,13 +86,18 @@ choices.forEach((choice) =>
   }),
 );
 const dialog = $("dialog");
-$("#expand").addEventListener("click", () => {
-  $("dialog img").src = screenImage.src;
-  $("dialog img").alt = screenImage.alt;
-  dialog.showModal();
+document.querySelectorAll("#expand, .guide-image").forEach((button) => {
+  button.addEventListener("click", () => {
+    const content = button.querySelector(".shot") || screenImage;
+    const preview = content.cloneNode(true);
+    (preview.querySelector("img") || preview).loading = "eager";
+    $(".preview").replaceChildren(preview);
+    dialog.setAttribute("aria-label", button.querySelector("img").alt);
+    dialog.showModal();
+  });
 });
 dialog.addEventListener("click", (event) => {
-  if (event.target !== $("dialog img")) dialog.close();
+  if (event.target === dialog || event.target.closest("button")) dialog.close();
 });
 const commands = {
   apt: "sudo apt install geezkey",
