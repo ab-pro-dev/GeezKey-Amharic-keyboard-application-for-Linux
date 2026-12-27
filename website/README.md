@@ -13,7 +13,7 @@ The header switch changes between light and dark themes. The site follows the sy
 ## Keeping the content current
 
 - The installer links to the public signed repository setup. Keep the follow-up commands aligned with the main README.
-- The three screenshots show the redesigned Linux desktop app. Remove the preview notice when that UI ships.
+- Update the version caption when replacing the three Linux desktop screenshots.
 - The browser demo matches default letter sequences without the engine timeout or system shortcuts. To refresh its layout after editing the desktop defaults, run this from the repository root.
 
 ```sh
