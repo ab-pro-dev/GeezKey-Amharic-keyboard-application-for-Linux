@@ -72,39 +72,14 @@ def get_app_version(pyproject_path: Path | None = None) -> str:
 
 
 def get_app_logo_image(pixel_size: int = 128) -> Gtk.Image:
-    """Return a Gtk.Image displaying the GeezKey application logo."""
-    try:
-        from gi.repository import Gdk
-        display = Gdk.Display.get_default()
-        if display is not None:
-            theme = Gtk.IconTheme.get_for_display(display)
-            for icon_name in ("org.geezkey.GeezKey", "geezkey"):
-                if theme.has_icon(icon_name):
-                    img = Gtk.Image.new_from_icon_name(icon_name)
-                    img.set_pixel_size(pixel_size)
-                    return img
-    except Exception:
-        pass
-
-    candidates = [
-        Path(__file__).resolve().parents[1] / "data" / "icons" / "org.geezkey.GeezKey.png",
-        Path(__file__).resolve().parents[1] / "data" / "icons" / "hicolor" / "128x128" / "apps" / "org.geezkey.GeezKey.png",
-        Path(__file__).resolve().parents[3] / "packaging" / "icons" / "hicolor" / "128x128" / "apps" / "org.geezkey.GeezKey.png",
-        Path(__file__).resolve().parents[1] / "data" / "icons" / "geezkey_128.png",
-        Path(__file__).resolve().parents[1] / "data" / "icons" / "geezkey.png",
-        Path(__file__).resolve().parents[1] / "data" / "icons" / "hicolor" / "128x128" / "apps" / "geezkey.png",
-        Path(__file__).resolve().parents[3] / "packaging" / "icons" / "hicolor" / "128x128" / "apps" / "geezkey.png",
-        Path(__file__).resolve().parents[3] / "Icon" / "Geez Keyboard Linux Emblem.png",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            img = Gtk.Image.new_from_file(str(candidate))
-            img.set_pixel_size(pixel_size)
-            return img
-
-    img = Gtk.Image.new_from_icon_name("input-keyboard-symbolic")
-    img.set_pixel_size(pixel_size)
-    return img
+    """Use this build's logo even when an older version is installed."""
+    bundled = Path(__file__).resolve().parents[1] / "data/icons/org.geezkey.GeezKey.png"
+    if bundled.is_file():
+        image = Gtk.Image.new_from_file(str(bundled))
+    else:
+        image = Gtk.Image.new_from_icon_name("org.geezkey.GeezKey")
+    image.set_pixel_size(pixel_size)
+    return image
 
 
 if HAS_ADW:

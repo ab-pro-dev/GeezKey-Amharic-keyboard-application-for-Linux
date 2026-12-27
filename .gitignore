@@ -19,3 +19,6 @@ packaging/debian/*.substvars
 packaging/debian/*.debhelper
 packaging/debian/*.debhelper.log
 graphify-out/
+
+# Local Vercel project metadata
+.vercel/
