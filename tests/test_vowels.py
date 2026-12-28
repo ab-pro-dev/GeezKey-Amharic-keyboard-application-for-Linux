@@ -246,6 +246,7 @@ def test_quick_guide_and_tiles_follow_sequences() -> None:
         ("h+e+e", "ሄ"),
         ("h", "ህ"),
         ("h+o", "ሆ"),
+        ("h+u+a", "ኋ"),
     ]
     assert "h + e = ሀ" in get_try_it_hint(custom)
     assert get_v2_key_shortcuts(custom, "KEY_B", "B") == [
@@ -326,3 +327,12 @@ def test_fresh_config_restore_default_and_existing_layout_untouched(tmp_path) ->
     cm.ensure_initialized()
     migrate_to_vowel(cm)
     assert custom_path.read_bytes() == before_bytes
+
+
+def test_guide_shows_shift_and_non_family_rules():
+    layout = _load_default_layout()
+    layout["typing_rules"] = {"Twa": "ጧ", "1": "፩", "ba": "ቧ"}
+    shifted = dict(get_quick_guide_data(layout, "T"))
+    assert shifted["T+u+a"] == shifted["T+w+a"] == "ጧ"
+    assert get_quick_guide_data(layout, "1") == [("1", "፩")]
+    assert dict(get_quick_guide_data(layout, "b"))["b+a"] == "ቧ"

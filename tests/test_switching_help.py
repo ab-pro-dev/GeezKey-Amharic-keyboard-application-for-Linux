@@ -1,4 +1,4 @@
-"""Unit tests for Shortcuts page logic, legacy backup restore, and system-write removal."""
+"""Unit tests for Switching help, legacy backup restore, and system-write removal."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from geezkey.app.shortcuts_page import (
+from geezkey.app.switching_help import (
     SWITCHING_HELP_TEXT,
     SWITCHING_HELP_TITLE,
     detect_keyboard_settings_command,
@@ -117,9 +117,9 @@ def test_restore_legacy_shortcuts_backup_clears_key(tmp_path: Path):
     assert has_nonempty_shortcuts_backup(cm) is False
 
 
-def test_shortcuts_page_removed_sections():
-    """ShortcutsPage source and UI must not contain the removed input-switching config texts."""
-    src = (REPO_ROOT / "src" / "geezkey" / "app" / "shortcuts_page.py").read_text(
+def test_switching_help_removed_sections():
+    """Switching help source and UI must not contain the removed input-switching config texts."""
+    src = (REPO_ROOT / "src" / "geezkey" / "app" / "switching_help.py").read_text(
         encoding="utf-8"
     )
     removed_texts = [
@@ -132,8 +132,11 @@ def test_shortcuts_page_removed_sections():
         "Apply Shortcut",
     ]
     for txt in removed_texts:
-        assert txt not in src, f"Removed text {txt!r} still found in shortcuts_page.py"
+        assert txt not in src, f"Removed text {txt!r} still found in switching_help.py"
 
+    window = (REPO_ROOT / "src/geezkey/app/window.py").read_text()
+    assert "ShortcutsPage" not in window
+    assert '"shortcuts"' not in window
     assert SWITCHING_HELP_TITLE == "Switching between English and Amharic"
     assert "Super+Space" in SWITCHING_HELP_TEXT
 
@@ -162,7 +165,7 @@ def test_restore_legacy_button_visibility_in_ui(tmp_path: Path):
     import gi
 
     gi.require_version("Gtk", "4.0")
-    from geezkey.app.shortcuts_page import ShortcutsPage
+    from geezkey.app.preferences_page import PreferencesPage
 
     cm = ConfigManager(tmp_path)
     cm.ensure_initialized()
@@ -172,8 +175,8 @@ def test_restore_legacy_button_visibility_in_ui(tmp_path: Path):
         json.dumps({"current_layout": "default", "shortcuts_backup": {}}),
         encoding="utf-8",
     )
-    page_empty = ShortcutsPage(cm)
-    assert page_empty.btn_restore_legacy.get_visible() is False
+    page_empty = PreferencesPage(cm)
+    assert page_empty.switching_help.restore_button.get_visible() is False
 
     # Case 2: non-empty shortcuts_backup
     cm.config_file.write_text(
@@ -187,5 +190,14 @@ def test_restore_legacy_button_visibility_in_ui(tmp_path: Path):
         ),
         encoding="utf-8",
     )
-    page_nonempty = ShortcutsPage(cm)
-    assert page_nonempty.btn_restore_legacy.get_visible() is True
+    page_nonempty = PreferencesPage(cm)
+    assert page_nonempty.switching_help.restore_button.get_visible() is True
+
+
+@pytest.mark.gtk
+def test_ctrl_shift_s_does_not_trigger_save():
+    from geezkey.app.assignments_page import is_save_shortcut
+    from gi.repository import Gdk
+    ctrl = Gdk.ModifierType.CONTROL_MASK
+    assert is_save_shortcut(Gdk.KEY_s, ctrl)
+    assert not is_save_shortcut(Gdk.KEY_S, ctrl | Gdk.ModifierType.SHIFT_MASK)

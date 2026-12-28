@@ -94,14 +94,14 @@ def test_set_family_success_shift_layer(session):
     assert session.is_dirty is True
 
 
-def test_set_family_drops_eighth_form(session):
+def test_set_family_preserves_eighth_form(session):
     # 8-form input (with labialized form)
     eight_forms = ["ቀ", "ቁ", "ቂ", "ቃ", "ቄ", "ቅ", "ቆ", "ቈ"]
     ok, msg = session.set_family("base", "KEY_Q", eight_forms)
     assert ok is True
     entry = session.get_entry("base", "KEY_Q")
-    assert len(entry) == 7
-    assert entry == eight_forms[:7]
+    assert entry == eight_forms
+    assert session.to_layout_dict()["layers"]["base"]["KEY_Q"] == eight_forms
 
 
 def test_set_family_rejects_too_few_forms(session):

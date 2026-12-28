@@ -24,6 +24,8 @@ from geezkey.core.consonant_sequences import (
     set_break_key as _set_break_key,
     update_consonant_sequence as _update_consonant_sequence,
 )
+from geezkey.core.typing_rules import sequence_error
+from geezkey.core.labialized import family_with_ua
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
 from geezkey.core.standalone_tables import (
     add_standalone_table as _add_standalone_table,
@@ -227,7 +229,7 @@ class V2LayoutEditSession:
         else:
             self._default = load_bundled_v2_default()
 
-        # Sanitize working layout to ensure 7-form families and required sections
+        # Sanitize working layout to ensure required sections
         sanitized = copy.deepcopy(layout_dict)
         sanitized["schema_version"] = 2
         layers = sanitized.setdefault("layers", {})
@@ -236,11 +238,7 @@ class V2LayoutEditSession:
             layers = sanitized["layers"]
 
         for layer_name in ("base", "shift"):
-            layer = layers.setdefault(layer_name, {})
-            if isinstance(layer, dict):
-                for k, v in list(layer.items()):
-                    if isinstance(v, list) and len(v) >= 7:
-                        layer[k] = list(v[:7])
+            layers.setdefault(layer_name, {})
 
         self._initial = copy.deepcopy(sanitized)
         self._current = copy.deepcopy(sanitized)
@@ -263,7 +261,7 @@ class V2LayoutEditSession:
     def get_entry(self, layer: str, key: str) -> list[str] | str | None:
         """Return the current assignment for a key on a layer.
 
-        Returns a 7-form list for consonant families, a 1-character string for
+        Returns a 7- or 8-form list for consonant families, a 1-character string for
         direct entries, or None if unmapped or invalid.
         """
         if layer not in ALLOWED_LAYERS or key not in ALLOWED_KEYS:
@@ -272,7 +270,7 @@ class V2LayoutEditSession:
         layer_dict = self._current.get("layers", {}).get(layer, {})
         val = layer_dict.get(key)
         if isinstance(val, list):
-            return list(val[:7])
+            return list(val)
         if isinstance(val, str):
             return val
         return None
@@ -280,7 +278,7 @@ class V2LayoutEditSession:
     def set_family(
         self, layer: str, key: str, forms: Sequence[str]
     ) -> tuple[bool, str]:
-        """Assign an Ethiopic syllable family (7 forms) to a key on a layer."""
+        """Assign an Ethiopic syllable family (7 or 8 forms) to a key on a layer."""
         if layer not in ALLOWED_LAYERS:
             return False, f"Invalid layer '{layer}' (must be 'base' or 'shift')"
         if not isinstance(key, str) or key not in ALLOWED_KEYS:
@@ -293,14 +291,16 @@ class V2LayoutEditSession:
         if not isinstance(forms, (list, tuple)) or len(forms) < 7:
             return False, "Family must contain at least 7 forms"
 
-        forms_7 = list(forms[:7])
-        for i, form in enumerate(forms_7):
+        if len(forms) > 8:
+            return False, "Family must contain at most 8 forms"
+        family = list(forms)
+        for i, form in enumerate(family):
             if not isinstance(form, str) or len(form) != 1 or form.isspace():
                 return False, f"Form {i + 1} must be a single non-whitespace character"
 
         layer_dict = self._current.setdefault("layers", {}).setdefault(layer, {})
-        layer_dict[key] = forms_7
-        return True, f"Assigned family '{forms_7[0]}' to {layer}.{key}"
+        layer_dict[key] = family
+        return True, f"Assigned family '{family[0]}' to {layer}.{key}"
 
     def set_form(
         self, layer: str, key: str, index: int, char: str
@@ -318,20 +318,26 @@ class V2LayoutEditSession:
         if not isinstance(char, str) or len(char) != 1 or char.isspace():
             return False, "Form character must be a single non-whitespace character"
 
-        if 1 <= index <= 7:
+        if 1 <= index <= 8:
             idx = index - 1
         elif 0 <= index <= 6:
             idx = index
         else:
-            return False, f"Form index {index} out of range (expected 1 to 7 or 0 to 6)"
+            return False, f"Form index {index} out of range (expected 1 to 8 or 0 to 6)"
 
         layer_dict = self._current.setdefault("layers", {}).setdefault(layer, {})
         entry = layer_dict.get(key)
         if not isinstance(entry, list) or len(entry) < 7:
             return False, f"Key '{key}' does not have a family assigned on layer '{layer}'"
 
-        updated = list(entry[:7])
-        updated[idx] = char
+        updated = list(entry)
+        # Editing the first form must not change the inferred ua character.
+        if idx == 0 and char != entry[0]:
+            updated = family_with_ua(updated)
+        if idx == len(updated):
+            updated.append(char)
+        else:
+            updated[idx] = char
         layer_dict[key] = updated
         return True, f"Updated form {idx + 1} of {layer}.{key} to '{char}'"
 
@@ -383,7 +389,7 @@ class V2LayoutEditSession:
         layer_dict = self._current.setdefault("layers", {}).setdefault(layer, {})
         if default_val is not None:
             if isinstance(default_val, list):
-                layer_dict[key] = list(default_val[:7])
+                layer_dict[key] = list(default_val)
             else:
                 layer_dict[key] = default_val
         else:
@@ -400,13 +406,14 @@ class V2LayoutEditSession:
             copied_layer = {}
             for k, v in layer.items():
                 if isinstance(v, list):
-                    copied_layer[k] = list(v[:7])
+                    copied_layer[k] = list(v)
                 else:
                     copied_layer[k] = v
             self._current["layers"][layer_name] = copied_layer
 
         # Remove custom chords on reset all
         self._current.pop("chords", None)
+        self._current.pop("typing_rules", None)
 
         # Reset vowel keys and double_press / vowel_sequences
         if "vowels" in self._default:
@@ -455,6 +462,8 @@ class V2LayoutEditSession:
 
     def reset_consonant_sequences(self) -> tuple[bool, str]:
         """Reset consonant sequences and break key back to bundled default values."""
+        if self._break_conflict(_get_break_key(self._default)):
+            return False, "The default break key is used in a typing rule. Edit that rule first."
         return _reset_consonant_sequences(self._current, self._default)
 
     def get_break_key(self) -> str | None:
@@ -463,7 +472,42 @@ class V2LayoutEditSession:
 
     def set_break_key(self, key: str | None) -> tuple[bool, str]:
         """Set or clear the break key in memory."""
+        if self._break_conflict(key):
+            return False, "This key is used in a typing rule. Edit that rule first."
         return _set_break_key(self._current, key)
+
+    def _break_conflict(self, key: str | None) -> bool:
+        return any(sequence_error(seq, key) for seq in self.get_typing_rules())
+
+    def get_typing_rules(self) -> dict[str, str]:
+        return dict(self._current.get("typing_rules", {}))
+
+    def set_typing_rule(
+        self, sequence: str, output: str, original: str | None = None,
+    ) -> tuple[bool, str]:
+        """Add or rename one rule atomically. Aliases use separate entries."""
+        reason = sequence_error(sequence, self.get_break_key())
+        if reason:
+            return False, reason
+        rules = self.get_typing_rules()
+        if original is not None:
+            if original not in rules:
+                return False, "This rule no longer exists."
+            del rules[original]
+        if sequence in rules:
+            return False, f"{sequence} already types {rules[sequence]}. Edit that rule instead."
+        rules[sequence] = output
+        result = validate_layout_v2({**self._current, "typing_rules": rules})
+        if not result.ok:
+            return False, result.errors[0]
+        self._current["typing_rules"] = rules
+        return True, "Typing rule updated."
+
+    def remove_typing_rule(self, sequence: str) -> None:
+        rules = self._current.get("typing_rules", {})
+        rules.pop(sequence, None)
+        if not rules:
+            self._current.pop("typing_rules", None)
 
     def get_family_keys_for_layer(self, layer: str) -> list[tuple[str, str]]:
         """Return [(evdev_key, first_form_char), ...] for keys with a family on layer."""
@@ -544,14 +588,6 @@ class V2LayoutEditSession:
         """Return a validated layout dictionary ready to save."""
         result = copy.deepcopy(self._current)
         result["schema_version"] = 2
-
-        # Ensure all families have exactly 7 forms
-        for layer_name in ("base", "shift"):
-            layer = result.get("layers", {}).get(layer_name, {})
-            if isinstance(layer, dict):
-                for k, v in list(layer.items()):
-                    if isinstance(v, list) and len(v) >= 7:
-                        layer[k] = list(v[:7])
 
         # Migrate legacy vowels/double_press to vowel_sequences on save
         _migrate_vowel_tables_on_save(result)

@@ -21,6 +21,7 @@ const sequences = new Map();
 const letter = (key) => key.slice(4).toLowerCase();
 function addFamily(prefix, family) {
   sequences.set(prefix, family[5]);
+  if (family[7]) sequences.set(prefix + "ua", family[7]);
   for (const [form, keys] of Object.entries(layout.vowel_sequences)) {
     sequences.set(prefix + keys.map(letter).join(""), family[form - 1]);
   }
@@ -28,9 +29,10 @@ function addFamily(prefix, family) {
 for (const [layer, entries] of Object.entries(layout.layers)) {
   for (const [key, value] of Object.entries(entries)) {
     const symbol = { KEY_DOT: ".", KEY_COMMA: ",", KEY_SEMICOLON: ";" }[key] || letter(key);
-    const prefix = layer === "shift" ? symbol.toUpperCase() : symbol;
+    const shifted = { KEY_SEMICOLON: ":", KEY_SLASH: "?" }[key] || symbol.toUpperCase();
+    const prefix = layer === "shift" ? shifted : symbol;
     if (Array.isArray(value)) addFamily(prefix, value);
-    else if (layer === "base") sequences.set(prefix, value);
+    else sequences.set(prefix, value);
   }
 }
 for (const { keys, target } of layout.consonant_sequences) {
@@ -42,7 +44,8 @@ for (const table of layout.standalone_tables) {
     sequences.set(table.layer === "shift" ? input.toUpperCase() : input, table.family[form - 1]);
   }
 }
-const maxLength = Math.max(...Array.from(sequences.keys(), (key) => key.length));
+const defaults = new Map(sequences);
+const maxLength = 8;
 function compose(input) {
   let result = "";
   while (input) {
@@ -70,10 +73,43 @@ document.querySelectorAll("[data-key]").forEach((button) => {
     field.select();
   });
 });
+const ruleStatus = $("#rule-status");
+const resetRule = $("#rule-reset");
+function restoreDefaults() {
+  sequences.clear();
+  defaults.forEach((value, key) => sequences.set(key, value));
+}
+$("#rule-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const keys = $("#rule-keys").value;
+  const glyph = $("#rule-char").value;
+  if (!/^[!-~]{1,8}$/.test(keys) || keys.includes("'")) {
+    ruleStatus.textContent = "Use 1–8 English letters, digits or symbols. The apostrophe separates syllables.";
+    return;
+  }
+  if (Array.from(glyph).length !== 1 || /[\s\p{C}]/u.test(glyph) || glyph.normalize() !== glyph) {
+    ruleStatus.textContent = "Enter a single visible character.";
+    return;
+  }
+  restoreDefaults();
+  const before = compose(keys);
+  sequences.set(keys, glyph);
+  ruleStatus.textContent = keys + " changed from " + before + " to " + glyph + " in this demo.";
+  resetRule.hidden = false;
+  field.value = keys;
+  updateText();
+});
+resetRule.addEventListener("click", () => {
+  restoreDefaults();
+  ruleStatus.textContent = "Default layout restored.";
+  resetRule.hidden = true;
+  updateText();
+});
+
 const descriptions = {
   typing: "GeezKey typing practice with ሰላም and the vowel guide",
-  layout: "Keyboard layout showing the seven forms for H",
-  assignments: "Key Assignments editor with controls to replace the H family",
+  layout: "Keyboard layout showing the eight forms for B",
+  assignments: "Key Assignments editor with controls to edit the B family",
 };
 const screenImage = $("#screen");
 const choices = document.querySelectorAll("[data-screen]");

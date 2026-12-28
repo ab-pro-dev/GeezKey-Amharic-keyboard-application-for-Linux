@@ -12,7 +12,6 @@ from gi.repository import IBus
 import pytest
 
 from geezkey.core.compose_engine import ComposeEngine
-from geezkey.core.labialized import effective_chords
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH
 from geezkey.ibus.engine import KEYCODE_TO_KEY, KEY_TO_EVDEV, GeezKeyEngine
 
@@ -223,20 +222,20 @@ def test_consonant_sequences_and_break_key_wayland_and_x11(tmp_path: Path, offse
 
 
 @pytest.mark.parametrize("offset", [0, 8], ids=["wayland", "x11"])
-def test_ctrl_shift_chords_wayland_and_x11(tmp_path: Path, offset: int):
-    """Verify every default Ctrl+Shift and Ctrl+Shift+Alt chord at offset 0 and +8."""
-    engine, committed, _ = _fresh_engine(tmp_path / f"chords_{offset}")
-    chords = effective_chords(_load_bundled_layout())
-    assert len(chords) >= 25
-
-    for chord, expected_char in chords.items():
-        committed.clear()
-        parts = chord.split("+")
-        key_name = parts[-1]
-        alt = "alt" in parts
-        consumed = _send_key(engine, key_name, offset, shift=True, ctrl=True, alt=alt)
-        assert consumed is True, f"Failed consuming {chord} at offset {offset}"
-        assert committed == [expected_char], f"Mismatch for {chord} at offset {offset}"
+@pytest.mark.parametrize("letter, expected", list(zip(
+    "bcdfghjklmnpqrstvzCKNPSTXZ", "ቧቿዷፏጓኋጇኳሏሟኗፗቋሯሷቷቯዟጯዃኟጷሿጧኋዧ", strict=True,
+)))
+def test_letter_shortcut_passes_through_and_ua_works(tmp_path, offset, letter, expected):
+    engine, committed, _ = _fresh_engine(tmp_path)
+    key = f"KEY_{letter.upper()}"
+    assert not _send_key(engine, key, offset, shift=True, ctrl=True, alt=letter.isupper())
+    assert committed == []
+    assert not engine.compose_engine.has_pending
+    assert _send_key(engine, key, offset, shift=letter.isupper())
+    assert _send_key(engine, "KEY_U", offset)
+    assert _send_key(engine, "KEY_A", offset)
+    assert not _send_key(engine, "KEY_SPACE", offset)
+    assert committed == [expected]
 
 
 def test_x11_key_5_does_not_trigger_backspace_and_backspace_works(tmp_path: Path):

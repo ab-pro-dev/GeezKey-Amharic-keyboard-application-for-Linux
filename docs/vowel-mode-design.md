@@ -229,7 +229,7 @@ Ten commonly used labialized syllables in everyday Amharic include:
 9. `ቿ` (U+127F, ETHIOPIC SYLLABLE CWA)
 10. `ዟ` (U+12DF, ETHIOPIC SYLLABLE ZWA)
 
-The layout schema version 2 includes the reserved `labialized` top-level section and supports 8-element family lists to accommodate future typing rules for labialized syllables.
+The layout schema version 2 includes the reserved `labialized` top-level section and supports an eighth character for the `ua` sequence. Type `bua` to produce ቧ.
 
 ---
 

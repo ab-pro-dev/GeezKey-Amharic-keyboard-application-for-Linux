@@ -120,18 +120,18 @@ def test_backspace_after_committed_syllable_hu_passes_through(tmp_path: Path, of
 
 
 @pytest.mark.parametrize("offset", [0, 8], ids=["wayland", "x11"])
-def test_backspace_after_chord_passes_through(tmp_path: Path, offset: int):
-    """Case (f): after Ctrl+Shift+L commits 'ሏ', one Backspace press+release passes through."""
+def test_backspace_after_shortcut_passes_through(tmp_path: Path, offset: int):
+    """Case (f): after Ctrl+Shift+L passes through, one Backspace press+release passes through."""
     engine, committed, _preedits, _hidden = _make_engine(tmp_path / f"chord_{offset}")
-    assert _send(engine, "KEY_L", offset, shift=True, ctrl=True) is True
-    assert committed == ["ሏ"]
+    assert _send(engine, "KEY_L", offset, shift=True, ctrl=True) is False
+    assert committed == []
     assert engine.compose_engine.has_pending is False
 
     press_consumed = _send(engine, "KEY_BACKSPACE", offset, release=False)
     release_consumed = _send(engine, "KEY_BACKSPACE", offset, release=True)
     assert press_consumed is False
     assert release_consumed is False
-    assert committed == ["ሏ"]
+    assert committed == []
 
 
 @pytest.mark.parametrize("offset", [0, 8], ids=["wayland", "x11"])

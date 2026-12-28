@@ -83,37 +83,38 @@ The Home page provides an overview of your input method and configuration status
 Displays a visual, read-only representation of the currently active keyboard layout. A layer switcher allows toggling between the **Base** layer and the **Shift** layer to inspect character assignments across standard keyboard rows.
 
 ### 3. Key Assignments (Layout Editor)
-An interactive visual editor for customizing the active keyboard layout:
-- **Layer Toggle**: Switch between the **Base Layer** (Normal) and the **Shift Layer**.
-- **Key Selector**: Click any key on the visual keyboard to view and edit its assignments in the right-hand panel.
-- **7 Form Buttons**: When a key is assigned to a consonant family, the panel displays 7 buttons corresponding to forms 1 through 7 (*Ge'ez* through *Sabe*).
-- **Replace Whole Family**: Click **Replace whole family** to open the **Family Picker Dialog**. This displays a grid of 37 Ethiopic consonant families and includes a search bar allowing you to search by sound (for example, typing `sh` finds ሸ, `ch` finds ቸ/ጨ, `ts` finds ጸ/ፀ).
-- **Change Single Form**: Click any of the individual form buttons to open the **Single Letter Picker Dialog** and replace just that specific form.
-- **Direct Characters & Punctuation**: For keys mapped to direct characters (such as digits and punctuation), the panel shows the character, code point, and Unicode name. Click **Change character** to enter a character or open the **Ethiopic Punctuation Chooser** for quick access to `፡`, `።`, `፣`, `፤`, `፥`, `፦`, `፧`, and `፨`.
-- **Empty Keys**: Keys with no assignment display an empty state with buttons to **Assign a family** or **Assign a character**.
-- **Action Buttons**:
-  - **Clear key**: Clears the assignment for the selected key in the current layer.
-  - **Reset key to default**: Reverts the selected key to its assignment in the factory default layout.
-  - **Reset all to default**: Reverts all keys across both layers back to factory default values in memory (does not save to disk until you click Save).
-- **Save and Discard**:
-  - Click **Save** to write your changes to the layout JSON file. Return focus to the text field or switch back to GeezKey to load your changes.
-  - Click **Discard Changes** to revert unsaved in-memory edits.
-- **Duplicate Warnings**: A non-blocking banner warns if a consonant family is assigned to multiple keys simultaneously.
-- **Vowel Keys Card**: Switch **Table for:** between **Consonants**, **Plain vowels**, and **Shift vowels**. For the two standalone vowel tables, view the 7-character family, click **Change family...** to pick a different Ethiopic family, and customize each form's 1-to-3-key sequence. If an older layout does not have a table for that layer yet, click **Add table** to fill in the defaults. Use **Reset vowel keys** to restore defaults.
+Choose **Keys**, **Typing rules**, **Vowels**, or **Consonants** at the top. In a narrow window, use the dropdown. You can switch sections without losing edits. The bottom bar appears when you make a change. **Save** (Ctrl+S) writes all edits for this layout. **Discard** undoes all unsaved changes across the four sections.
 
-### 4. Shortcuts
-Explains input-source switching and lets you customize letter shortcuts:
-- **Switching between English and Amharic**: Uses your desktop's input-source controls (such as `Super+Space` or the top-bar language indicator). When GeezKey detects a supported settings tool, **Open Keyboard Settings** opens it. Your desktop controls the switching shortcut.
-- **Letter shortcuts**: Lists and edits customizable `Ctrl+Shift+<key>` and `Ctrl+Shift+Alt+<key>` shortcuts (for labialized Ethiopic letters like `ኋ`, `ሏ`, `ሟ`, `ጧ`) while GeezKey Amharic input is active.
+#### Keys
 
-### 5. Preferences
-Configures application behavior and appearance:
+Choose **Normal** or **Shift**, then select a key. Click a form below the keyboard to replace one character, or use **Change family** to replace the whole family. You can also assign a family or a single character to an empty key. **Clear key** removes the assignment. **Reset key** restores the default for that layer. The menu beside the layer controls can reset the entire layout.
+
+#### Vowels
+
+Select a vowel on the keyboard to jump to its form. Under **After a consonant**, choose a row and type one to three keys. For example, the ending in form 5 is normally `ee`. Form 6 uses the consonant alone. If another form uses your sequence, review the proposed swap before confirming.
+
+Choose **Standalone vowels** or **Shift vowels** to customize vowels typed on their own. Use **Add vowels** if the table is missing, or **Change family** to replace its letters. **Reset vowels** restores all three tables and clears Normal assignments on default vowel keys.
+
+#### Consonants
+
+Use **Add sequence** to map two or three keys to a letter family. Choose a row to edit it. The **Break key** separates letters that would otherwise combine.
+
+#### Typing rules
+
+For ቧ type `bua`, for ሏ type `lua`, and for ጧ type `Tua` (Shift only on T).
+Use **Add rule** to give a character another spelling, such as `bwa` for ቧ.
+Save with **Ctrl+S**. These rules are specific to the selected layout.
+The old Ctrl+Shift letter combinations now pass through to your applications.
+
+### 4. Preferences
+
+- **Switching between English and Amharic** — Use the desktop input menu or its shortcut, commonly **Super+Space**. Select **Open Keyboard Settings** to check your desktop’s bindings if this button is available.
 - **Theme**: Select between **System**, **Light**, and **Dark** themes. The color scheme updates live across the application and persists to `config.json`.
 - **Compose Wait Time**: Adjust the wait time window for vowel composition (range: 200 ms to 5000 ms, default: 1500 ms). Changes are saved to `config.json` and apply automatically when you click into any text field.
 - **Launch on Login**: Enables or disables background startup by managing `~/.config/autostart/geezkey.desktop`.
 
-### 6. About
-Displays version information (`1.2.0rc3`), application description, MIT license reference, and links to documentation and the source repository.
+### 5. About
+Displays version information, application description, MIT license reference, and links to documentation and the source repository.
 
 ---
 
@@ -231,5 +232,5 @@ test results and a short typing test. If input switching fails, run
 - **IBus only**: Requires the IBus input method framework.
 - **On-screen keyboard** is unavailable.
 - **Autostart file persistence**: Removing the package removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (e.g., `Super+Space` or the language indicator). GeezKey does not modify system input-switching shortcuts.
-- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts (except configured `Ctrl+Shift` / `Ctrl+Shift+Alt` letter shortcuts).
+- **Input source switching** — Use your desktop’s input menu or switching shortcut (often `Super+Space`). **Preferences → Switching between English and Amharic** links to your keyboard settings when available.
+- **Layer support** — The Normal and Shift layers handle typing. GeezKey passes Ctrl, Alt and Super combinations through to your applications after committing any pending syllable.

@@ -17,10 +17,10 @@ The header switch changes between light and dark themes. The site follows the sy
 - The browser demo matches default letter sequences without the engine timeout or system shortcuts. To refresh its layout after editing the desktop defaults, run this from the repository root.
 
 ```sh
-{ echo 'const layout ='; cat src/geezkey/core/data/default_layout_v2.json; echo ';'; } > website/layout.js
+python3 scripts/sync_website_layout.py
 ```
 
-Check that `selam` produces ሰላም, `buna` produces ቡና and `melkam` produces መልካም. Verify the screenshot viewer, the mobile navigation menu and the install command for each package manager.
+Check that `bua` produces ቧ, `lua` produces ሏ, `bu'a` produces ቡኣ and `selam` produces ሰላም, `buna` produces ቡና and `melkam` produces መልካም. Try the optional browser rule `bwa` → ቧ and reset it. Verify the screenshot viewer, the mobile navigation menu and the install command for each package manager.
 
 Manrope, Instrument Serif and Noto Sans Ethiopic are self-hosted from Fontsource with their licenses under assets/fonts. The distribution, Linux and GitHub icons are from Simple Icons. Their trademarks belong to the respective owners.
 

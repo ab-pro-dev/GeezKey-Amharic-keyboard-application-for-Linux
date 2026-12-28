@@ -15,6 +15,7 @@ import unicodedata
 from geezkey.core.consonant_sequences import validate_consonant_sequences_and_break_key
 from geezkey.core.labialized import validate_chord_key, validate_chord_value
 from geezkey.core.standalone_tables import validate_standalone_tables
+from geezkey.core.typing_rules import sequence_error
 from geezkey.core.validation import ALLOWED_KEYS, ALLOWED_LAYERS, ValidationResult
 
 # Permitted top-level keys for v2 layouts
@@ -31,6 +32,7 @@ ALLOWED_TOP_LEVEL_KEYS_V2: frozenset[str] = frozenset({
     "break_key",
     "labialized",
     "chords",
+    "typing_rules",
     "layers",
 })
 
@@ -95,6 +97,16 @@ def validate_layout_v2(data: object) -> ValidationResult:
         for key in data:
             if key not in ALLOWED_TOP_LEVEL_KEYS_V2:
                 errors.append(f"{key}: unknown top-level key")
+
+        rules = data.get("typing_rules", {})
+        if not isinstance(rules, dict):
+            errors.append("typing_rules must be an object")
+        else:
+            for sequence, output in rules.items():
+                reason = sequence_error(sequence, data.get("break_key"))
+                if reason:
+                    errors.append(f"typing_rules[{sequence!r}] {reason}")
+                _validate_character(output, f"typing_rules[{sequence!r}]", errors)
 
         # 2. schema_version
         if "schema_version" not in data:
@@ -257,7 +269,7 @@ def validate_layout_v2(data: object) -> ValidationResult:
             if not isinstance(lab_val, dict):
                 errors.append(f"labialized: must be an object, got {type(lab_val).__name__}")
 
-        # 7.6. chords (optional customizable shortcuts)
+        # 7.6. chords (legacy data preserved for layout round trips only)
         if "chords" in data:
             chords_val = data["chords"]
             if not isinstance(chords_val, dict):

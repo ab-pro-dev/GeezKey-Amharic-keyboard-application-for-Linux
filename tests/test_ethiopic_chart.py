@@ -61,3 +61,11 @@ def test_search_families_empty_and_unknown():
 
     # Unknown query returns empty list
     assert search_families("xyz123") == []
+
+
+def test_other_ethiopic_characters():
+    from geezkey.core.ethiopic_chart import extra_characters
+    assert extra_characters("፩") == {"Numerals": ["፩"]}
+    assert "።" in extra_characters("punctuation")["Punctuation"]
+    assert "ቈ" in extra_characters()["More letters and marks"]
+    assert extra_characters("Extended")["Extended A"]

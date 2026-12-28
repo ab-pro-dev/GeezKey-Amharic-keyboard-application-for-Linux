@@ -7,13 +7,15 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from geezkey.core.labialized import family_with_ua, ua_available
+from geezkey.core.typing_rules import EVENTS
 from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
 
 
 def get_quick_guide_data(
     layout_data: dict[str, Any] | None, letter: str = "h"
 ) -> list[tuple[str, str]] | None:
-    """Pair a base-layer consonant's seven forms with its configured sequences."""
+    """Pair a key's forms and custom spellings with their outputs."""
     if not isinstance(layout_data, dict):
         return None
 
@@ -21,13 +23,17 @@ def get_quick_guide_data(
     if not isinstance(layers, dict):
         return None
 
-    base_layer = layers.get("base", {})
-    if not isinstance(base_layer, dict):
+    if letter not in EVENTS:
         return None
-
-    family = base_layer.get(f"KEY_{letter.upper()}")
+    key, shift = EVENTS[letter]
+    layer = layers.get("shift" if shift else "base", {})
+    if not isinstance(layer, dict):
+        return None
+    custom = {"+".join(seq): char for seq, char in layout_data.get("typing_rules", {}).items()
+              if seq.startswith(letter)}
+    family = layer.get(key)
     if not isinstance(family, list) or len(family) < 7:
-        return None
+        return list(custom.items()) or None
 
     seqs = get_vowel_sequences(layout_data)
 
@@ -40,7 +46,13 @@ def get_quick_guide_data(
             parts = [letter] + [key_to_typing_char(k) for k in seqs[form_num]]
             items.append(("+".join(parts), char))
 
-    return items
+    if ua_available(seqs):
+        forms = family_with_ua(family)
+        if len(forms) == 8:
+            items.append((f"{letter}+u+a", forms[7]))
+    combos = dict(items)
+    combos.update(custom)
+    return list(combos.items())
 
 
 class VowelGuide(Gtk.FlowBox):
@@ -50,7 +62,7 @@ class VowelGuide(Gtk.FlowBox):
         super().__init__(
             selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
             column_spacing=4, row_spacing=8, min_children_per_line=1,
-            max_children_per_line=7,
+            max_children_per_line=8,
         )
         self.add_css_class("quick-guide-card")
         self.tiles: dict[str, Gtk.Box] = {}

@@ -18,6 +18,7 @@ except (ValueError, ImportError):
 
 from gi.repository import Gio, Gtk
 
+from geezkey.app.switching_help import SWITCHING_HELP_TITLE, SwitchingHelp
 from geezkey.core.compose_settings import (
     DEFAULT_COMPOSE_TIMEOUT_MS,
     clamp_timeout,
@@ -34,7 +35,6 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
     "enable_osk": False,
     "launch_on_login": False,
     "compose_timeout_ms": DEFAULT_COMPOSE_TIMEOUT_MS,
-    "labialized_shortcuts": True,
 }
 
 VALID_THEMES = ("system", "light", "dark")
@@ -79,12 +79,6 @@ def load_preferences(config_manager: ConfigManager) -> dict[str, Any]:
                                 DEFAULT_PREFERENCES["compose_timeout_ms"],
                             )
                         ),
-                        "labialized_shortcuts": bool(
-                            prefs.get(
-                                "labialized_shortcuts",
-                                DEFAULT_PREFERENCES["labialized_shortcuts"],
-                            )
-                        ),
                     }
     except Exception:
         pass
@@ -99,7 +93,7 @@ def save_preference(config_manager: ConfigManager, key: str, value: Any) -> None
 
     if key == "theme":
         value = validate_theme_choice(value)
-    elif key in ("enable_osk", "launch_on_login", "labialized_shortcuts"):
+    elif key in ("enable_osk", "launch_on_login"):
         value = bool(value)
     elif key == "compose_timeout_ms":
         value = clamp_timeout(value)
@@ -261,14 +255,12 @@ if HAS_ADW:
             self.timeout_row.connect("notify::value", self._on_timeout_changed)
             behavior_group.add(self.timeout_row)
 
-            self.labialized_row = Adw.SwitchRow(
-                title="Labialized letter shortcuts",
-                subtitle="Ctrl+Shift+letter types ኋ ሏ ሟ ... Turn off if you need Ctrl+Shift shortcuts of other apps (for example terminal copy and paste) while typing Amharic. Applies when you click into a text field.",
-            )
-            self.labialized_row.set_active(prefs.get("labialized_shortcuts", True))
-            self.labialized_row.connect("notify::active", self._on_labialized_changed)
-            behavior_group.add(self.labialized_row)
             self.add(behavior_group)
+
+            switching_group = Adw.PreferencesGroup(title=SWITCHING_HELP_TITLE)
+            self.switching_help = SwitchingHelp(self.config_manager)
+            switching_group.add(self.switching_help)
+            self.add(switching_group)
 
             # 3. Startup Group
             startup_group = Adw.PreferencesGroup(
@@ -322,12 +314,6 @@ if HAS_ADW:
                 return
             val = clamp_timeout(int(row.get_value()))
             save_preference(self.config_manager, "compose_timeout_ms", val)
-
-        def _on_labialized_changed(self, row: Adw.SwitchRow, _param: Any) -> None:
-            if self._loading:
-                return
-            active = row.get_active()
-            save_preference(self.config_manager, "labialized_shortcuts", active)
 
 else:
 
@@ -383,14 +369,11 @@ else:
             timeout_box.append(self.timeout_label)
             self.append(timeout_box)
 
-            # Labialized letter shortcuts
-            lab_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-            lab_box.append(Gtk.Label(label="Labialized letter shortcuts:", halign=Gtk.Align.START))
-            self.labialized_switch = Gtk.Switch()
-            self.labialized_switch.set_active(prefs.get("labialized_shortcuts", True))
-            self.labialized_switch.connect("notify::active", self._on_labialized_changed)
-            lab_box.append(self.labialized_switch)
-            self.append(lab_box)
+            title = Gtk.Label(label=SWITCHING_HELP_TITLE, xalign=0, wrap=True)
+            title.add_css_class("heading")
+            self.append(title)
+            self.switching_help = SwitchingHelp(self.config_manager)
+            self.append(self.switching_help)
 
             # Launch on Login
             login_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -420,11 +403,6 @@ else:
             if self._loading:
                 return
             save_preference(self.config_manager, "enable_osk", switch.get_active())
-
-        def _on_labialized_changed(self, switch: Gtk.Switch, _param: Any) -> None:
-            if self._loading:
-                return
-            save_preference(self.config_manager, "labialized_shortcuts", switch.get_active())
 
         def _on_login_changed(self, switch: Gtk.Switch, _param: Any) -> None:
             if self._loading:

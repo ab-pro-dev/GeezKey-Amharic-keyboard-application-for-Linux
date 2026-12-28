@@ -592,19 +592,22 @@ if HAS_ADW:
 
         def _preview_key(self, _ctrl, keyval: int, _code: int, state: int) -> bool:
             # Observe only practice input. Let GTK and IBus handle composition.
-            if state & Gtk.accelerator_get_default_mod_mask():
+            if keyval in (Gdk.KEY_Shift_L, Gdk.KEY_Shift_R):
                 return False
-            letter = chr(keyval) if Gdk.KEY_a <= keyval <= Gdk.KEY_z else ""
+            if state & Gtk.accelerator_get_default_mod_mask() & ~Gdk.ModifierType.SHIFT_MASK:
+                return False
+            letter = chr(keyval) if 33 <= keyval <= 126 else ""
             items = get_quick_guide_data(self._guide_layout, letter) if letter else None
-            if items:
+            continuation = self._sequence + "+" + letter
+            if letter and self._sequence and any(
+                combo.startswith(continuation) for combo in self.quick_guide_card.tiles
+            ):
+                self._sequence = continuation
+            elif items:
                 self._render_guide(items)
                 self._sequence = letter
-            elif not letter:
+            else:
                 self._sequence = ""
-            elif self._sequence:
-                self._sequence += "+" + letter
-                if not any(combo.startswith(self._sequence) for combo in self.quick_guide_card.tiles):
-                    self._sequence = ""
             for combo, tile in self.quick_guide_card.tiles.items():
                 if combo == self._sequence:
                     tile.add_css_class("matched")

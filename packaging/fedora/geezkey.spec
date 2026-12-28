@@ -1,5 +1,5 @@
 Name:           geezkey
-Version:        1.3.0
+Version:        1.4.0
 Release:        1%{?dist}
 Summary:        Customizable Amharic keyboard for Linux
 License:        MIT
@@ -65,6 +65,9 @@ done
 %{_datadir}/icons/hicolor/*/apps/*.png
 
 %changelog
+* Mon Dec 28 2026 GeezKey Maintainers - 1.4.0-1
+- Add editable eighth forms, custom typing rules and a tabbed layout editor.
+
 * Sun Dec 27 2026 GeezKey Maintainers - 1.3.0-1
 - Redesign desktop navigation, add interactive typing practice and refresh icons.
 

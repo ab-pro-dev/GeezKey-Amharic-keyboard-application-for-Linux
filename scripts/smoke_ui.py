@@ -102,7 +102,7 @@ def main() -> int:
                 assert page.v2_key_title.get_text() == "Key X", f"Unexpected shift title: {page.v2_key_title.get_text()}"
                 assert page.v2_layer_badge.get_text() == "Shift layer"
                 assert page.v2_forms_box.get_visible() is True, "Forms box should be visible for KEY_X on Shift (ኀ family)"
-                assert "Replace whole family" in page.btn_replace_family.get_label()
+                assert "Change family…" == page.btn_replace_family.get_label()
                 print(f"[SMOKE] Shift layer family verified: {page.v2_key_title.get_text()} ({page.v2_layer_badge.get_text()})")
 
                 # Test empty key on Shift (KEY_B is unassigned on Shift layer)

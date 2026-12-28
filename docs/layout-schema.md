@@ -62,6 +62,8 @@ Below is an excerpt from the bundled default layout (`default_layout_v2.json`):
 | `vowels` | object | Yes | Mapping of Linux evdev key names (`KEY_*`) to 1-based order integers in range `[1, 7]`. |
 | `double_press` | object | Yes | Mapping of vowel key names to upgraded order integers in range `[1, 7]`. Default: `{"KEY_A": 4}`. |
 | `standalone_vowels` | array | Yes | List of exactly 7 single UTF-8 characters representing standalone vowel forms `[1st, 2nd, 3rd, 4th, 5th, 6th, 7th]` order (`["አ", "ኡ", "ኢ", "ኣ", "ኤ", "እ", "ኦ"]`). |
+| `typing_rules` | object | No | Maps 1–8 case-sensitive US keyboard symbols to one character. The unshifted break key and spaces are reserved. |
+| `chords` | object | No | Legacy bindings are validated and preserved for import and export. The engine ignores them. |
 | `labialized` | object | No | Reserved dictionary for future labialized ("W" series) definitions. Validated if present. |
 | `layers` | object | Yes | Container object defining `"base"` and optional `"shift"` layer mappings. |
 
@@ -104,7 +106,7 @@ Each key within a layer must be a valid Linux evdev key name from the allowed ke
 ### Allowed Entry Values:
 1. **Consonant Family (List of Strings)**:
    - A JSON array containing exactly **7 single UTF-8 characters** representing forms 1 through 7 (`[1st, 2nd, 3rd, 4th, 5th, 6th, 7th]` orders).
-   - An optional 8th form is permitted by the schema validator for future labialized syllables.
+   - The optional eighth character overrides the inferred `ua` form for this family.
    - Example: `"KEY_H": ["ሀ", "ሁ", "ሂ", "ሃ", "ሄ", "ህ", "ሆ"]`
 2. **Direct Entry (Single Character String)**:
    - A single Unicode code point string (length 1).

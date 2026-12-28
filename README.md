@@ -6,10 +6,30 @@ GeezKey is a customizable keyboard application and IBus input method engine for 
 
 - **IBus Input Engine**: System-wide input method (`geezkey`) integrating with the desktop's standard input source selector.
 - **Natural Vowel & Consonant Sequences**: Intuitive Amharic typing combining consonant keys (including digraphs/trigraphs such as `ch` → ቸ and `ts` → ፀ, plus a configurable break key `'`) with customizable 1–3 key vowel sequences (default: `e`, `u`, `i`, `a`, `ee`, `o`) and customizable standalone vowel-family tables (`አ` on plain vowel keys, `ዐ` on Shift vowel keys) within a configurable wait time.
-- **Customizable Labialized Letter Shortcuts**: Type 25 labialized characters (`ኋ`, `ሏ`, `ሟ`, `ጓ`, etc.) with `Ctrl+Shift+<key>` (or `Ctrl+Shift+Alt+<key>`) and customize them on the Shortcuts page.
-- **Key Assignments Editor**: Visual keyboard layout editor for Normal and Shift layers with 7-form family tiles, letter picker with search by sound, Vowel keys sequence editor, Consonant sequences editor, sticky bottom Save bar (`Ctrl+S`), and duplicate-family warnings.
+- **Natural typing** — Type `bua` for ቧ, `lua` for ሏ and `Tua` for ጧ. Add alternative spellings under **Key Assignments → Typing rules**.
+- **Key Assignments Editor**: Visual keyboard layout editor for Normal and Shift layers with seven standard forms and an optional eighth form, letter picker with search by sound, Vowel keys sequence editor, Consonant sequences editor, sticky bottom Save bar (`Ctrl+S`), and duplicate-family warnings.
 - **Desktop Application**: Responsive GTK 4 / Libadwaita interface (360 px to 1400+ px) with system light/dark theme tracking, Home Quick guide and Try it box, layout creation/import/export/delete, compose wait time number box, and startup configuration.
 - **Privacy & Security First**: Direct local composition, no network access, zero keystroke logging by default (debug logging strictly optional and off by default), the engine log file is readable only by the user (mode 0600), and the log directory is created private (mode 0700) when the engine creates it.
+
+## Customize your typing
+
+GeezKey 1.4.0 adds custom spellings and editable eighth forms. The old Ctrl+Shift letter shortcuts now pass through to your applications.
+
+1. Open **Key Assignments** and select a key on the Normal or Shift layer. Click one form to change just that character. Browse letters, numerals and punctuation or paste a single character.
+2. Under **Typing rules**, click **Add rule**. Enter `bwa` and choose ቧ. Check the preview and add the rule. Use **+** beside a rule to give the same character another spelling.
+3. Press **Ctrl+S**. Focus a text field and try `bwa` and `bua`. Both now produce ቧ. Delete a rule and save to restore the previous behavior.
+
+Each spelling uses 1–8 case-sensitive letters, digits or symbols from a US keyboard. Space ends a combination. The configured break key separates syllables. Each rule produces one character. Application shortcuts such as `Ctrl+Shift+C` pass through. GeezKey preserves legacy letter shortcuts in layout files but no longer activates them.
+
+GeezKey tries the longest spelling at the start of a syllable. A custom rule wins a tie with a built-in spelling. For instance, changing `b` leaves `ba` intact. If you add `hh` and `hha`, pause after `hh` to get the shorter result. The editor blocks duplicate spellings and warns when one rule starts with another. Rules are saved per layout and included in exports. Keep a copy of your original layout if you need to open it in an older GeezKey version.
+
+### Typing with `ua`
+
+Type `bua` → ቧ, `lua` → ሏ, `mua` → ሟ, or `kua` → ኳ. For a Shift family, hold Shift for the consonant only, then type `ua`. For example, `Tua` gives ጧ. To keep the syllables separate, use the default apostrophe break key (`bu'a` → ቡኣ) or wait for ቡ to commit before typing `a`.
+
+In **Key Assignments**, select a consonant and click the eighth tile to change its `ua` character. A plus sign means you can add one. Pick a letter or paste a character, then save with **Ctrl+S**.
+
+The extra form works when `u` and `a` select forms 2 and 4. An existing vowel sequence starting with `ua` takes priority. The editor keeps any saved eighth form even while it is inactive.
 
 ## Quick Install
 
@@ -20,7 +40,7 @@ and CachyOS. The pacman command includes a full system upgrade.
 
 ### Installing downloaded files
 
-For [1.3.0](docs/release-notes-1.3.0.md), choose the package for your distribution from [Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases). In the download folder, run the matching command.
+For [1.4.0](docs/release-notes-1.4.0.md), choose the package for your distribution from [Releases](https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases). In the download folder, run the matching command.
 
 | Distribution | Install command |
 | --- | --- |
@@ -59,8 +79,8 @@ your desktop session and follow the [activation steps](docs/installation.md#enab
 - **IBus only**: GeezKey requires the IBus input method framework (Fcitx5 is not supported).
 - **On-screen keyboard** is unavailable.
 - **Autostart file persistence**: Removing the package removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Input source switching**: Switching between English and Amharic uses your desktop's input-source controls (for example `Super+Space` or the top-bar language indicator on GNOME/Ubuntu). The Shortcuts page links to your system keyboard settings and manages GeezKey's customizable letter shortcuts (`Ctrl+Shift+<key>` / `Ctrl+Shift+Alt+<key>`).
-- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts.
+- **Input source switching** — Use your desktop’s input menu or switching shortcut (often `Super+Space`). **Preferences → Switching between English and Amharic** links to your keyboard settings when available.
+- **Layer support** — The Normal and Shift layers handle typing. GeezKey passes Ctrl, Alt and Super combinations through to your applications after committing any pending syllable.
 
 ## Documentation
 

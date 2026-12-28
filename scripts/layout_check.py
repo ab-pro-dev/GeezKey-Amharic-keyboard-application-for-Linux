@@ -47,7 +47,8 @@ from gi.repository import Gio, GLib, Gtk
 
 GLib.log_set_writer_func(lambda *_: GLib.LogWriterOutput.HANDLED, None)
 
-from geezkey.app.chord_editor_dialog import ChordEditorDialog
+from geezkey.app.typing_rules_card import RuleEditor, TypingRulesCard
+from geezkey.core.v2_editor import V2LayoutEditSession
 from geezkey.app.preferences_page import apply_theme
 from geezkey.app.window import GeezKeyWindow
 from geezkey.core.config_manager import ConfigManager
@@ -71,7 +72,7 @@ atexit.register(lambda: shutil.rmtree(TEST_XDG_DIR, ignore_errors=True) if TEST_
 
 
 
-PAGES = ["home", "layout", "assignments", "shortcuts", "preferences", "about"]
+PAGES = ["home", "layout", "assignments", "preferences", "about"]
 SIZES = [
     (360, 640),
     (700, 700),
@@ -339,12 +340,10 @@ def run_layout_check() -> int:
                     return
 
                 target_w, target_h = dialog_cases[idx]
-                dlg = ChordEditorDialog(
-                    parent_window=None,
-                    config_manager=_check_cm,
-                    layout_name="vowel",
-                    chord="ctrl+shift+KEY_H",
-                )
+                layout, _ = _check_cm.load_layout("vowel")
+                card = TypingRulesCard(V2LayoutEditSession(layout), lambda: None)
+                dlg = RuleEditor(card, None, "ቧ")
+                dlg.sequence.set_text("bwa")
                 dlg.set_default_size(target_w, target_h)
                 dlg.present()
 
@@ -641,19 +640,19 @@ def run_layout_check() -> int:
         print(f"{thm:<8} {sz:<10} {'key-selected':<16} {'KEY_B':<12} {str(st['selected']):<20} PASS")
     print("=" * 80 + "\n")
 
-    # Shortcuts Page and Chord Editor Dialog verification summary
+    # Preferences and typing rule Dialog verification summary
     print("=" * 80)
-    print("SHORTCUTS PAGE & CHORD EDITOR DIALOG RESPONSIVE CHECK (360, 700, 1400 px)")
+    print("PREFERENCES & TYPING RULE DIALOG RESPONSIVE CHECK (360, 700, 1400 px)")
     print("=" * 80)
-    shortcuts_results = [r for r in std_results if r["page"] == "shortcuts"]
-    for r in shortcuts_results:
+    preferences_results = [r for r in std_results if r["page"] == "preferences"]
+    for r in preferences_results:
         sz = f"{r['width']}x{r['height']}"
         ov = f"{r['worst_overflow']:.1f} px"
-        print(f"Page: shortcuts        Size: {sz:<12} Status: {r['status']:<8} Worst Overflow: {ov:<10} Details: {r['issues']}")
+        print(f"Page: preferences        Size: {sz:<12} Status: {r['status']:<8} Worst Overflow: {ov:<10} Details: {r['issues']}")
     for dr in dialog_results:
         sz = dr["size"]
         ov = f"{dr['worst_overflow']:.1f} px"
-        print(f"Dialog: ChordEditor    Size: {sz:<12} Status: {dr['status']:<8} Worst Overflow: {ov:<10} Details: {dr['details']}")
+        print(f"Dialog: RuleEditor    Size: {sz:<12} Status: {dr['status']:<8} Worst Overflow: {ov:<10} Details: {dr['details']}")
     print("=" * 80 + "\n")
 
     d3b_all_passed = (len(d3b_results) == 4 and all(dr["status"] == "PASS" for dr in d3b_results))

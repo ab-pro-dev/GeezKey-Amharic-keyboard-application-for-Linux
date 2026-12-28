@@ -93,3 +93,32 @@ def search_families(query: str) -> list[EthiopicFamily]:
             matched.append(fam)
 
     return matched
+
+
+def extra_characters(query: str = "") -> dict[str, list[str]]:
+    """Search Ethiopic characters outside the standard syllable rows."""
+    from geezkey.core.labialized import family_with_ua
+
+    shown = {char for family in families() for char in family_with_ua(family.forms)}
+    result = {}
+    query = query.strip().casefold()
+    for label, start, end in (
+        ("Punctuation", 0x1360, 0x1369),
+        ("Numerals", 0x1369, 0x137D),
+        ("More letters and marks", 0x1200, 0x1360),
+        ("Supplement", 0x1380, 0x13A0),
+        ("Extended", 0x2D80, 0x2DE0),
+        ("Extended A", 0xAB00, 0xAB30),
+        ("Extended B", 0x1E7E0, 0x1E800),
+    ):
+        chars = []
+        for code in range(start, end):
+            char = chr(code)
+            name = unicodedata.name(char, "")
+            if char in shown or not name.startswith("ETHIOPIC "):
+                continue
+            if not query or query == char or query in (name + " " + label).casefold():
+                chars.append(char)
+        if chars:
+            result[label] = chars
+    return result

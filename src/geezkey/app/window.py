@@ -15,10 +15,10 @@ try:
 except (ValueError, ImportError):
     HAS_ADW = False
 
-from gi.repository import Gdk, Gio, GObject, Gtk
+from gi.repository import Gio, GObject, Gtk
 
 from geezkey.app.about_page import AboutPage, get_app_logo_image, get_app_version
-from geezkey.app.assignments_page import AssignmentsPage
+from geezkey.app.assignments_page import AssignmentsPage, is_save_shortcut
 from geezkey.app.home_page import HomePage
 from geezkey.app.layout_page import LayoutPage
 from geezkey.app.preferences_page import (
@@ -27,7 +27,6 @@ from geezkey.app.preferences_page import (
     is_dark_mode_active,
     load_preferences,
 )
-from geezkey.app.shortcuts_page import ShortcutsPage
 from geezkey.core.config_manager import ConfigManager
 
 APP_ID = "org.geezkey.GeezKey"
@@ -110,8 +109,6 @@ if HAS_ADW:
                     self.layout_page.reload_layout(layout_key)
                 if hasattr(self, "assignments_page") and hasattr(self.assignments_page, "reload_layout"):
                     self.assignments_page.reload_layout(layout_key)
-                if hasattr(self, "shortcuts_page") and hasattr(self.shortcuts_page, "reload_layout"):
-                    self.shortcuts_page.reload_layout(layout_key)
 
             self.home_page = HomePage(
                 config_manager=config_manager,
@@ -119,7 +116,6 @@ if HAS_ADW:
             )
             self.layout_page = LayoutPage(config_manager=config_manager)
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
-            self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
             self.preferences_page = PreferencesPage(config_manager=config_manager)
             self.about_page = AboutPage()
 
@@ -127,7 +123,6 @@ if HAS_ADW:
                 "home": "Home",
                 "layout": "Keyboard Layout",
                 "assignments": "Key Assignments",
-                "shortcuts": "Shortcuts",
                 "preferences": "Preferences",
                 "about": "About",
             }
@@ -144,12 +139,6 @@ if HAS_ADW:
                 "assignments",
                 "Key Assignments",
                 "accessories-character-map-symbolic",
-            )
-            self._stack_pages["shortcuts"] = stack.add_titled_with_icon(
-                self.shortcuts_page,
-                "shortcuts",
-                "Shortcuts",
-                "preferences-desktop-keyboard-shortcuts-symbolic",
             )
             self._stack_pages["preferences"] = stack.add_titled_with_icon(
                 self.preferences_page,
@@ -271,8 +260,7 @@ if HAS_ADW:
         def _on_window_key_pressed(
             self, _ctrl: Gtk.EventControllerKey, keyval: int, _keycode: int, state: int
         ) -> bool:
-            ctrl_held = bool(state & Gdk.ModifierType.CONTROL_MASK)
-            if ctrl_held and keyval in (Gdk.KEY_s, Gdk.KEY_S):
+            if is_save_shortcut(keyval, state):
                 if (
                     hasattr(self, "stack")
                     and self.stack.get_visible_child() == self.assignments_page
@@ -405,8 +393,6 @@ else:
                     self.layout_page.reload_layout(layout_key)
                 if hasattr(self, "assignments_page") and hasattr(self.assignments_page, "reload_layout"):
                     self.assignments_page.reload_layout(layout_key)
-                if hasattr(self, "shortcuts_page") and hasattr(self.shortcuts_page, "reload_layout"):
-                    self.shortcuts_page.reload_layout(layout_key)
 
             self.home_page = HomePage(
                 config_manager=config_manager,
@@ -414,14 +400,12 @@ else:
             )
             self.layout_page = LayoutPage(config_manager=config_manager)
             self.assignments_page = AssignmentsPage(config_manager=config_manager)
-            self.shortcuts_page = ShortcutsPage(config_manager=config_manager)
             self.preferences_page = PreferencesPage(config_manager=config_manager)
             self.about_page = AboutPage()
 
             stack.add_titled(self.home_page, "home", "Home")
             stack.add_titled(self.layout_page, "layout", "Keyboard Layout")
             stack.add_titled(self.assignments_page, "assignments", "Key Assignments")
-            stack.add_titled(self.shortcuts_page, "shortcuts", "Shortcuts")
             stack.add_titled(self.preferences_page, "preferences", "Preferences")
             stack.add_titled(self.about_page, "about", "About")
 

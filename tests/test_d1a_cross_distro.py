@@ -100,7 +100,7 @@ def test_debian_control_and_pyproject_pins():
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'requires-python = ">=3.11"' in pyproject
-    assert 'version = "1.3.0"' in pyproject
+    assert 'version = "1.4.0"' in pyproject
 
 
 @pytest.mark.gtk

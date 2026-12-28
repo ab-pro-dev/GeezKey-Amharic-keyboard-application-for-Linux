@@ -8,13 +8,16 @@ Strictly enforces privacy: never logs, prints, or stores typed text.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import Any
 
 from geezkey.core.consonant_sequences import get_break_key, get_consonant_sequences
+from geezkey.core.labialized import family_with_ua, ua_available
 from geezkey.core.layout_v2 import convert_v1_to_v2
 from geezkey.core.standalone_tables import get_standalone_tables
+from geezkey.core.typing_rules import EVENTS, KEYS
 from geezkey.core.validation import ALLOWED_KEYS
 from geezkey.core.vowels import get_vowel_sequences, key_to_typing_char
 
@@ -23,6 +26,7 @@ class ComposeMode(Enum):
     """Internal state for the vowel compose engine."""
 
     IDLE = auto()
+    PENDING_RULE = auto()
     PENDING_CONSONANT = auto()
     PENDING_VOWEL = auto()
 
@@ -65,6 +69,7 @@ class ComposeEngine:
         self.layout: dict[str, Any] = layout if isinstance(layout, dict) else {}
         self._seq_root = _TrieNode()
         self._cseq_root = _CTrieNode()
+        self._family_u: _TrieNode | None = None
         self._break_key: str | None = None
         self._standalone_vowels: list[str] = []
         self._standalone_tries: dict[str, _TrieNode] = {}
@@ -75,6 +80,9 @@ class ComposeEngine:
         self._shift_families: dict[str, list[str]] = {}
         self._shift_direct: dict[str, str] = {}
 
+        raw_rules = self.layout.get("typing_rules")
+        self._rules = dict(raw_rules) if isinstance(raw_rules, dict) else {}
+        self._prefixes = {seq[:i] for seq in self._rules for i in range(1, len(seq) + 1)}
         self._load_layout(layout)
         self._reset_state()
 
@@ -95,6 +103,15 @@ class ComposeEngine:
             for k in seq:
                 node = node.children.setdefault(k, _TrieNode())
             node.form = form_num
+
+        # Only families with an eighth form use this branch. Standalone vowels
+        # and seven-form families keep the original U node and its children.
+        if ua_available(seqs):
+            u = self._seq_root.children["KEY_U"]
+            self._family_u = _TrieNode()
+            self._family_u.form = u.form
+            self._family_u.children = {**u.children, "KEY_A": _TrieNode()}
+            self._family_u.children["KEY_A"].form = 8
 
         standalone_raw = layout_data.get("standalone_vowels")
         if isinstance(standalone_raw, list) and len(standalone_raw) == 7:
@@ -128,7 +145,7 @@ class ComposeEngine:
                 for k, v in base_raw.items():
                     if k in ALLOWED_KEYS:
                         if isinstance(v, list) and len(v) in (7, 8):
-                            self._base_families[k] = [str(x) for x in v]
+                            self._base_families[k] = family_with_ua([str(x) for x in v])
                         elif isinstance(v, str):
                             self._base_direct[k] = v
 
@@ -137,7 +154,7 @@ class ComposeEngine:
                 for k, v in shift_raw.items():
                     if k in ALLOWED_KEYS:
                         if isinstance(v, list) and len(v) in (7, 8):
-                            self._shift_families[k] = [str(x) for x in v]
+                            self._shift_families[k] = family_with_ua([str(x) for x in v])
                         elif isinstance(v, str):
                             self._shift_direct[k] = v
 
@@ -161,6 +178,7 @@ class ComposeEngine:
 
     def _reset_state(self) -> None:
         self._mode = ComposeMode.IDLE
+        self._rule_buffer = ""
         self._pending_char: str | None = None
         self._current_family: list[str] | None = None
         self._cseq_node: _CTrieNode | None = None
@@ -262,7 +280,87 @@ class ComposeEngine:
             )
         return ComposeAction(consumed=False)
 
+    def _extends_syllable(self, key: str, shift: bool) -> bool:
+        """Vowels and digraphs inside a syllable precede a new rule."""
+        if self._seq_node is not None:
+            return (shift == (self._active_standalone_layer == "shift")
+                    and key in self._seq_node.children)
+        return self._mode == ComposeMode.PENDING_CONSONANT and not shift and (
+            key in self._seq_root.children
+            or (self._cseq_node is not None and key in self._cseq_node.children)
+        )
+
+    def _replay(self, text: str) -> ComposeAction:
+        """Resolve one buffered prefix, replaying unmatched keys without losing input.
+
+        The first native syllable wins when longer (b can change without
+        changing ba). An exact custom match wins ties. Each pass consumes at
+        least one symbol, so replay is bounded by the maximum rule length.
+        """
+        self._reset_state()
+        match = next((text[:i] for i in range(len(text), 0, -1) if text[:i] in self._rules), "")
+        key, shift = EVENTS[text[0]]
+        action = self._standard_key(key, shift)
+        used = 1
+        while used < len(text) and self._extends_syllable(*EVENTS[text[used]]):
+            action = self._standard_key(*EVENTS[text[used]])
+            used += 1
+        if len(match) >= used:
+            self._reset_state()
+            action = ComposeAction(commit_text=self._rules[match], consumed=True, stop_timer=True)
+            used = len(match)
+        elif not action.consumed:
+            # The first key was already swallowed while waiting for a rule.
+            action = ComposeAction(commit_text=text[0], consumed=True, stop_timer=True)
+
+        for i, symbol in enumerate(text[used:], start=used):
+            previous = action.commit_text or ""
+            action = self.process_key(*EVENTS[symbol])
+            previous += action.commit_text or ""
+            if not action.consumed and i < len(text) - 1:
+                previous += symbol
+            action = replace(action, commit_text=previous or None)
+        return action
+
     def process_key(
+        self, key: str, shift: bool = False, ctrl: bool = False,
+        alt: bool = False, meta: bool = False,
+    ) -> ComposeAction:
+        if not self._rules or ctrl or alt or meta or not isinstance(key, str):
+            return self._standard_key(key, shift, ctrl, alt, meta)
+
+        symbol = KEYS.get((key, shift))
+        if self._rule_buffer:
+            if not shift and key == self._break_key:
+                return self.commit_pending()
+            if symbol is None:
+                prefix = self.commit_pending().commit_text or ""
+                action = self._standard_key(key, shift)
+                return replace(action, commit_text=(prefix + (action.commit_text or "")) or None)
+            candidate = self._rule_buffer + symbol
+            if candidate not in self._prefixes:
+                return self._replay(candidate)
+        elif symbol in self._prefixes and not self._extends_syllable(key, shift):
+            candidate = symbol
+        else:
+            return self._standard_key(key, shift)
+
+        previous = None
+        if not self._rule_buffer and self.has_pending:
+            previous = self.commit_pending().commit_text
+        # A shallow copy shares the read-only tries. Replay resets transient
+        # state, so showing the fallback never commits text to the application.
+        preview = copy(self)
+        action = preview._replay(candidate)
+        self._pending_char = (action.commit_text or "") + (preview._finalize_pending_text() or "")
+        if not action.consumed:
+            self._pending_char += candidate[-1]
+        self._rule_buffer = candidate
+        self._mode = ComposeMode.PENDING_RULE
+        return ComposeAction(commit_text=previous, preedit_text=self._pending_char,
+                             consumed=True, restart_timer=True)
+
+    def _standard_key(
         self,
         key: str,
         shift: bool = False,
@@ -303,6 +401,9 @@ class ComposeEngine:
                 layer_ok = ("shift" if shift else "normal") == self._active_standalone_layer
             else:
                 layer_ok = not shift
+            if layer_ok and self._seq_node is self._family_u and key == self._break_key:
+                # bu'a keeps the two syllables separate.
+                return self.commit_pending()
             if layer_ok and (key in self._seq_node.children):
                 node = self._seq_node.children[key]
                 self._seq_node = node
@@ -466,6 +567,8 @@ class ComposeEngine:
                 )
 
             if self._mode == ComposeMode.PENDING_CONSONANT and self._current_family is not None:
+                if key == "KEY_U" and self._family_u is not None and len(self._current_family) == 8:
+                    node = self._family_u
                 self._seq_node = node
                 self._typed_seq = [key]
                 if node.form is not None:

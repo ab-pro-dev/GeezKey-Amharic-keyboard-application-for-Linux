@@ -864,3 +864,21 @@ def test_export_layout_keeps_default_permissions(tmp_path: Path):
 
 
 
+
+
+def test_rules_and_eighth_form_export_import(tmp_path):
+    cm = ConfigManager(tmp_path / "config")
+    cm.ensure_initialized()
+    layout, result = cm.load_layout("default")
+    assert result.ok
+    layout["typing_rules"] = {"bwa": "ቧ", "buu": "ቧ", "nY": "ኝ"}
+    layout["layers"]["base"]["KEY_B"].append("ቧ")
+    layout["chords"] = {"ctrl+shift+KEY_B": "ቧ"}
+    assert cm.save_layout("custom", layout).ok
+    path = tmp_path / "example.json"
+    assert export_layout(cm, "custom", path).ok
+    assert import_layout(cm, path, new_name="reloaded").ok
+    restored, result = cm.load_layout("reloaded")
+    assert result.ok
+    for key in ("layers", "typing_rules", "chords", "consonant_sequences", "vowel_sequences"):
+        assert restored[key] == layout[key]

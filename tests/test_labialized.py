@@ -1,29 +1,9 @@
-"""Tests for labialized shortcut chords (step L2b).
-
-Covers:
-- Table pairs and 25 unique labialized characters verified with unicodedata.name
-- default_chords() matching expected default layout mappings
-- effective_chords() behavior (absent, present, empty dict)
-- Chord validation (bad modifiers, unknown key, empty value, value > 4, control characters)
-- Import / export round trip preserving chords field
-- Engine chord execution:
-  - Ctrl+Shift+L -> ሏ, Ctrl+Shift+T -> ቷ, Ctrl+Shift+Alt+T -> ጧ, Ctrl+Shift+H -> ኋ
-  - Caps Lock and Num Lock set
-  - Ctrl+Shift+A passes through, Ctrl+L passes through, Super+Ctrl+Shift+L passes through
-  - Key release ignored
-  - Preference switch off passes through
-  - Pending consonant finished first
-  - Custom chord layout {"ctrl+shift+KEY_L": "ል"} -> Ctrl+Shift+L gives ል, Ctrl+Shift+T passes through
-  - Custom layout with another family on L changes default result
-"""
+"""Natural typing, application shortcut passthrough and legacy layout compatibility."""
 
 from __future__ import annotations
 
 import copy
 import json
-from pathlib import Path
-import tempfile
-from typing import Any
 import unicodedata
 
 import gi
@@ -35,14 +15,12 @@ import pytest
 from geezkey.core.config_manager import ConfigManager
 from geezkey.core.labialized import (
     BASE_TO_LABIALIZED,
-    default_chords,
-    effective_chords,
-    format_chord_display,
     validate_chord_key,
     validate_chord_value,
 )
-from geezkey.core.layout_manager import export_layout, import_layout
+from geezkey.core.layout_manager import export_layout, import_layout, install_bundled_v2_layout, restore_default_layout
 from geezkey.core.layout_v2 import BUNDLED_V2_PATH, validate_layout_v2
+from geezkey.core.v2_editor import V2LayoutEditSession
 from geezkey.ibus.engine import GeezKeyEngine
 
 
@@ -72,77 +50,6 @@ def test_base_to_labialized_table():
             # Consonant root matches
             consonant_root = base_name.replace("ETHIOPIC SYLLABLE ", "")[:-1]
             assert consonant_root in lab_name
-
-
-def test_default_chords_default_layout():
-    """Verify default_chords for default layout matches expected lists exactly."""
-    with open(BUNDLED_V2_PATH, "r", encoding="utf-8") as f:
-        layout = json.load(f)
-
-    chords = default_chords(layout)
-
-    expected_ctrl_shift = {
-        "ctrl+shift+KEY_H": "ኋ",
-        "ctrl+shift+KEY_L": "ሏ",
-        "ctrl+shift+KEY_M": "ሟ",
-        "ctrl+shift+KEY_R": "ሯ",
-        "ctrl+shift+KEY_S": "ሷ",
-        "ctrl+shift+KEY_Q": "ቋ",
-        "ctrl+shift+KEY_B": "ቧ",
-        "ctrl+shift+KEY_V": "ቯ",
-        "ctrl+shift+KEY_T": "ቷ",
-        "ctrl+shift+KEY_C": "ቿ",
-        "ctrl+shift+KEY_N": "ኗ",
-        "ctrl+shift+KEY_K": "ኳ",
-        "ctrl+shift+KEY_Z": "ዟ",
-        "ctrl+shift+KEY_D": "ዷ",
-        "ctrl+shift+KEY_J": "ጇ",
-        "ctrl+shift+KEY_G": "ጓ",
-        "ctrl+shift+KEY_F": "ፏ",
-        "ctrl+shift+KEY_P": "ፗ",
-    }
-
-    expected_ctrl_shift_alt = {
-        "ctrl+shift+alt+KEY_S": "ሿ",
-        "ctrl+shift+alt+KEY_T": "ጧ",
-        "ctrl+shift+alt+KEY_C": "ጯ",
-        "ctrl+shift+alt+KEY_N": "ኟ",
-        "ctrl+shift+alt+KEY_K": "ዃ",
-        "ctrl+shift+alt+KEY_Z": "ዧ",
-        "ctrl+shift+alt+KEY_P": "ጷ",
-        "ctrl+shift+alt+KEY_X": "ኋ",
-    }
-
-    actual_ctrl_shift = {k: v for k, v in chords.items() if not k.startswith("ctrl+shift+alt+")}
-    actual_ctrl_shift_alt = {k: v for k, v in chords.items() if k.startswith("ctrl+shift+alt+")}
-
-    assert actual_ctrl_shift == expected_ctrl_shift
-    assert actual_ctrl_shift_alt == expected_ctrl_shift_alt
-    assert len(chords) == 26
-
-
-def test_effective_chords_absent_present_empty():
-    """Verify effective_chords behavior: absent -> defaults, present -> exact, empty -> empty."""
-    with open(BUNDLED_V2_PATH, "r", encoding="utf-8") as f:
-        layout = json.load(f)
-
-    # 1. Field absent -> defaults
-    assert "chords" not in layout
-    assert effective_chords(layout) == default_chords(layout)
-
-    # 2. Field present -> exact field
-    custom_layout = copy.deepcopy(layout)
-    custom_layout["chords"] = {"ctrl+shift+KEY_L": "ሏ"}
-    eff = effective_chords(custom_layout)
-    assert eff == {"ctrl+shift+KEY_L": "ሏ"}
-
-    # 3. Empty object -> all unassigned
-    empty_layout = copy.deepcopy(layout)
-    empty_layout["chords"] = {}
-    assert effective_chords(empty_layout) == {}
-
-    # 4. None layout -> empty dict
-    assert effective_chords(None) == {}
 
 
 def test_chord_validation():
@@ -252,47 +159,6 @@ def _simulate_key_event(engine: GeezKeyEngine, keycode: int, state: int) -> tupl
     return consumed, committed
 
 
-def test_engine_chord_mappings(tmp_path):
-    """Verify Ctrl+Shift+L gives ሏ, Ctrl+Shift+T gives ቷ, Ctrl+Shift+Alt+T gives ጧ, Ctrl+Shift+H gives ኋ."""
-    engine = GeezKeyEngine(config_dir=tmp_path)
-
-    # KEY_L = keycode 38
-    # Ctrl = 0x4, Shift = 0x1 -> 0x5
-    consumed, committed = _simulate_key_event(engine, 38, 0x5)
-    assert consumed is True
-    assert committed == ["ሏ"]
-
-    # KEY_T = keycode 20
-    consumed, committed = _simulate_key_event(engine, 20, 0x5)
-    assert consumed is True
-    assert committed == ["ቷ"]
-
-    # KEY_T = keycode 20 with Ctrl+Shift+Alt (0x4 | 0x1 | 0x8 = 0xD)
-    consumed, committed = _simulate_key_event(engine, 20, 0xD)
-    assert consumed is True
-    assert committed == ["ጧ"]
-
-    # KEY_H = keycode 35
-    consumed, committed = _simulate_key_event(engine, 35, 0x5)
-    assert consumed is True
-    assert committed == ["ኋ"]
-
-
-def test_engine_chords_with_caps_and_num_lock(tmp_path):
-    """Verify chords still work when Caps Lock (0x2) and Num Lock (0x10) are set."""
-    engine = GeezKeyEngine(config_dir=tmp_path)
-
-    # State: Ctrl (0x4) + Shift (0x1) + Caps Lock (0x2) + Num Lock (0x10) = 0x17
-    lock_state = 0x4 | 0x1 | 0x2 | 0x10
-    consumed, committed = _simulate_key_event(engine, 38, lock_state)  # KEY_L
-    assert consumed is True
-    assert committed == ["ሏ"]
-
-    consumed, committed = _simulate_key_event(engine, 35, lock_state)  # KEY_H
-    assert consumed is True
-    assert committed == ["ኋ"]
-
-
 def test_engine_passthrough_cases(tmp_path):
     """Verify Ctrl+Shift+A passes through; Ctrl+L passes through; Super+Ctrl+Shift+L passes through."""
     engine = GeezKeyEngine(config_dir=tmp_path)
@@ -319,87 +185,98 @@ def test_engine_passthrough_cases(tmp_path):
     assert consumed is False
     assert committed == []
 
-    # Switch off preference passes through
-    engine._labialized_shortcuts = False
-    consumed, committed = _simulate_key_event(engine, 38, 0x5)
-    assert consumed is False
-    assert committed == []
 
 
-def test_engine_pending_consonant_finished_first(tmp_path):
-    """Verify that a pending consonant is finished (committed) before the chord character."""
+@pytest.mark.parametrize("enabled", [True, False])
+def test_legacy_shortcuts_are_inert(tmp_path, enabled):
+    cm = ConfigManager(tmp_path)
+    cm.ensure_initialized()
+    layout, result = cm.load_layout("default")
+    assert result.ok
+    layout["chords"] = {"ctrl+shift+KEY_C": "ቿ", "ctrl+shift+alt+KEY_T": "ጧ"}
+    assert cm.save_layout("custom", layout).ok
+    cm.config_file.write_text(json.dumps({
+        "current_layout": "custom", "preferences": {"labialized_shortcuts": enabled}
+    }))
     engine = GeezKeyEngine(config_dir=tmp_path)
-    committed: list[str] = []
-
-    def mock_commit(text):
-        if hasattr(text, "get_text"):
-            committed.append(text.get_text())
-        else:
-            committed.append(str(text))
-
-    engine.commit_text = mock_commit
-
-    # 1. Type base consonant H (keycode 35, state 0) -> puts 'ሀ' in preedit/pending
-    c1 = engine.do_process_key_event(0, 35, 0)
-    assert c1 is True
-    assert engine.compose_engine.has_pending is True
-
-    # 2. Press Ctrl+Shift+L (keycode 38, state 0x5)
-    c2 = engine.do_process_key_event(0, 38, 0x5)
-    assert c2 is True
-    assert engine.compose_engine.has_pending is False
-
-    # Pending 'ህ' must be committed first, followed by 'ሏ'
-    assert committed == ["ህ", "ሏ"]
+    for key, modifiers in ((46, 5), (20, 13), (46, 5 | 2 | 16)):
+        assert _simulate_key_event(engine, key, modifiers) == (False, [])
+    assert _simulate_key_event(engine, 35, 0) == (True, [])
+    assert _simulate_key_event(engine, 46, 5) == (False, ["ህ"])
+    assert not engine.compose_engine.has_pending
 
 
-def test_engine_custom_layout_chords(tmp_path):
-    """Verify layout with custom chords {"ctrl+shift+KEY_L": "ል"}."""
+@pytest.mark.parametrize("keys,expected", [
+    ([48, 22, 30], "ቧ"), ([38, 22, 30], "ሏ"), ([48, 22, 40, 30], "ቡኣ"),
+])
+def test_ibus_ua_typing(tmp_path, keys, expected):
+    engine = GeezKeyEngine(config_dir=tmp_path)
+    results = []
+    for code in [*keys, 57]:
+        consumed, committed = _simulate_key_event(engine, code, 0)
+        assert consumed or code == 57
+        results.extend(committed)
+    assert "".join(results).rstrip(" ") == expected
+
+
+@pytest.mark.parametrize("offset", [0, 8])
+def test_custom_rule_shift_and_passthrough(tmp_path, offset):
     cm = ConfigManager(tmp_path / "config")
     cm.ensure_initialized()
-
-    with open(BUNDLED_V2_PATH, "r", encoding="utf-8") as f:
-        layout_data = json.load(f)
-
-    layout_data["name"] = "Custom Chord Layout"
-    layout_data["chords"] = {"ctrl+shift+KEY_L": "ል"}
-
-    cm.save_layout("custom_chord", layout_data)
-    with open(cm.config_file, "w", encoding="utf-8") as f:
-        json.dump({"current_layout": "custom_chord"}, f)
-
+    layout, result = cm.load_layout("default")
+    assert result.ok
+    layout["typing_rules"] = {"sZ": "ሠ", "bwa": "ቧ"}
+    assert cm.save_layout("custom", layout).ok
+    cm.config_file.write_text(json.dumps({"current_layout": "custom"}))
     engine = GeezKeyEngine(config_dir=cm.config_dir)
-
-    # Ctrl+Shift+L should produce custom value "ል"
-    consumed, committed = _simulate_key_event(engine, 38, 0x5)
-    assert consumed is True
-    assert committed == ["ል"]
-
-    # Ctrl+Shift+T is unassigned in this custom layout -> should pass through
-    consumed, committed = _simulate_key_event(engine, 20, 0x5)
-    assert consumed is False
-    assert committed == []
+    commits = []
+    engine.commit_text = lambda text: commits.append(text.get_text())
+    assert engine.do_process_key_event(ord("s"), 31 + offset, 0)
+    assert not engine.do_process_key_event(IBus.KEY_Shift_L, 42 + offset, 0)
+    assert not commits
+    assert engine.do_process_key_event(ord("Z"), 44 + offset, 1)
+    assert not engine.do_process_key_event(ord("L"), 38 + offset, 5)
+    assert commits == ["ሠ"]
 
 
-def test_engine_custom_layout_family_change_changes_default(tmp_path):
-    """Verify that a custom layout with another family on L changes default chord result."""
-    cm = ConfigManager(tmp_path / "config")
+def test_home_restore_default_removes_custom_chords(tmp_path):
+    """Restore Default layout on Home page removes custom chords."""
+    cm = ConfigManager(tmp_path / "geezkey")
     cm.ensure_initialized()
+    install_bundled_v2_layout(cm, "default")
 
+    layout, _ = cm.load_layout("default")
+    layout["chords"] = {"ctrl+shift+KEY_H": "XYZ"}
+    save_res = cm.save_layout("default", layout)
+    assert save_res.ok is True
+
+    loaded, _ = cm.load_layout("default")
+    assert loaded["chords"]["ctrl+shift+KEY_H"] == "XYZ"
+
+    res = restore_default_layout(cm)
+    assert res.ok is True
+
+    restored, _ = cm.load_layout("default")
+    assert "chords" not in restored
+
+
+def test_assignments_reset_all_removes_custom_chords():
+    """Key assignments session reset_all() pops 'chords' field."""
     with open(BUNDLED_V2_PATH, "r", encoding="utf-8") as f:
         layout_data = json.load(f)
+    layout_data["chords"] = {"ctrl+shift+KEY_H": "XYZ"}
+    session = V2LayoutEditSession(
+        layout_dict=layout_data,
+        default_layout_dict=copy.deepcopy(layout_data),
+    )
+    assert "chords" in session.to_layout_dict()
+    ok, msg = session.reset_all()
+    assert ok is True
+    assert "chords" not in session.to_layout_dict()
 
-    # Replace KEY_L family with 'መ' family (መ ሙ ሚ ማ ሜ ም ሞ)
-    m_family = ["መ", "ሙ", "ሚ", "ማ", "ሜ", "ም", "ሞ"]
-    layout_data["layers"]["base"]["KEY_L"] = m_family
 
-    cm.save_layout("m_on_l", layout_data)
-    with open(cm.config_file, "w", encoding="utf-8") as f:
-        json.dump({"current_layout": "m_on_l"}, f)
-
-    engine = GeezKeyEngine(config_dir=cm.config_dir)
-
-    # In this layout, KEY_L's base consonant is 'መ', so default chord should produce 'ሟ'
-    consumed, committed = _simulate_key_event(engine, 38, 0x5)
-    assert consumed is True
-    assert committed == ["ሟ"]
+def test_desktop_switching_shortcuts_pass_through(tmp_path):
+    engine = GeezKeyEngine(config_dir=tmp_path)
+    for state in (IBus.ModifierType.SUPER_MASK, IBus.ModifierType.MOD4_MASK):
+        assert _simulate_key_event(engine, 57, state) == (False, [])
+        assert _simulate_key_event(engine, 57, state | IBus.ModifierType.SHIFT_MASK) == (False, [])

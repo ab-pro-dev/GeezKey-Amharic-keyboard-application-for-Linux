@@ -11,7 +11,7 @@ GeezKey consists of four primary components:
 ```
 ┌────────────────────────────────────────────────────────┐
 │               GTK 4 / Libadwaita App                   │
-│ (Home, Layout, Assignments Editor, Shortcuts, Prefs)   │
+│ (Home, Layout, Assignments Editor, Preferences   )   │
 └─────────────────────────┬──────────────────────────────┘
                           │ (writes config.json & layouts)
                           ▼
@@ -176,5 +176,5 @@ The following environments have **not** been tested:
 - **IBus only**: Requires the IBus input method framework.
 - **On-Screen Keyboard**: The "On-Screen Keyboard" switch in Preferences is currently a preview setting that only stores a configuration value; no virtual on-screen keyboard is implemented yet.
 - **Autostart file persistence**: Removing the package (`sudo apt remove geezkey`) removes system binaries but leaves user files intact, including `~/.config/geezkey/`, `~/.cache/geezkey/`, and `~/.config/autostart/geezkey.desktop` (which must be deleted manually if autostart was enabled).
-- **Input source switching**: Switching between English and Amharic uses the desktop's input-source controls (e.g., `Super+Space`). GeezKey does not modify system input-switching shortcuts; the Shortcuts page provides a launcher for system keyboard settings and manages customizable in-engine letter shortcut chords.
-- **Layer support**: Only the `base` and `shift` layers are supported. Modifiers like `Ctrl`, `Alt`, and `Super` (Meta) immediately finish any pending letter and pass through to preserve desktop application shortcuts (except configured `Ctrl+Shift` / `Ctrl+Shift+Alt` letter shortcuts).
+- **Input source switching** — Use your desktop’s input menu or switching shortcut (often `Super+Space`). **Preferences → Switching between English and Amharic** links to your keyboard settings when available.
+- **Layer support** — The Normal and Shift layers handle typing. GeezKey passes Ctrl, Alt and Super combinations through to your applications after committing any pending syllable.

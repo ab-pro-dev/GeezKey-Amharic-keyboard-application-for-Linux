@@ -68,57 +68,6 @@ list.boxed-list,
     color: @window_fg_color;
 }
 
-.chord-card {
-    padding: 6px 10px;
-    border-radius: 8px;
-    background-color: @card_bg_color;
-    border: 1px solid alpha(currentColor, 0.12);
-}
-
-/* Letter shortcut card button */
-button.chord-card-button {
-    padding: 2px 4px;
-    border-radius: 8px;
-    background-color: @card_bg_color;
-    border: 1px solid alpha(currentColor, 0.14);
-    color: @window_fg_color;
-    box-shadow: none;
-}
-
-button.chord-card-button:hover {
-    border-color: @indigo_accent;
-}
-
-button.chord-card-button:focus {
-    outline: 2px solid @indigo_accent;
-    outline-offset: 1px;
-}
-
-.custom-badge {
-    background-color: alpha(#4F46E5, 0.15);
-    color: #4F46E5;
-    border: 1px solid alpha(#4F46E5, 0.3);
-    border-radius: 6px;
-    padding: 2px 8px;
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-.key-cap {
-    background-color: alpha(currentColor, 0.08);
-    border: 1px solid alpha(currentColor, 0.22);
-    border-bottom-width: 2px;
-    border-radius: 6px;
-    padding: 3px 9px;
-    font-weight: 600;
-    font-size: 0.9rem;
-}
-
-.chord-char-preview {
-    font-size: 2rem;
-    min-height: 44px;
-}
-
 button.destructive-soft {
     color: #EF4444;
     background-color: alpha(#EF4444, 0.12);
@@ -656,3 +605,9 @@ button.keyboard-key:disabled label { opacity: 1; }
 button.keyboard-key:active { box-shadow: inset 0 2px 3px alpha(black, 0.16); }
 button.form-tile .ethiopic { font-size: 1.6em; }
 button.form-tile .form-shortcut { font-size: 0.85em; }
+
+/* Show the matching vowel when navigating from the visual keyboard. */
+.assignment-highlight {
+    background-color: alpha(@primary_indigo, 0.15);
+    box-shadow: inset 3px 0 @primary_indigo;
+}

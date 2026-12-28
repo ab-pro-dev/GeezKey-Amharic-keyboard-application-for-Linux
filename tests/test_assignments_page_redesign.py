@@ -117,7 +117,7 @@ def test_editor_card_title_badge_tiles(test_cm: ConfigManager) -> None:
     assert page.v2_layer_badge.get_text() == "Normal layer"
     assert page.v2_subtitle_char.get_text() == "በ"
 
-    # Verify the 7 form tiles
+    # Verify the 8 form tiles
     tile_shortcuts = []
     tile_chars = []
     child = page.v2_forms_box.get_first_child()
@@ -131,9 +131,9 @@ def test_editor_card_title_badge_tiles(test_cm: ConfigManager) -> None:
         tile_chars.append(lbl_c.get_text())
         child = child.get_next_sibling()
 
-    assert len(tile_shortcuts) == 7
-    assert tile_shortcuts == ["b+e", "b+u", "b+i", "b+a", "b+e+e", "b", "b+o"]
-    assert tile_chars == ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ"]
+    assert len(tile_shortcuts) == 8
+    assert tile_shortcuts == ["b+e", "b+u", "b+i", "b+a", "b+e+e", "b", "b+o", "b+u+a"]
+    assert tile_chars == ["በ", "ቡ", "ቢ", "ባ", "ቤ", "ብ", "ቦ", "ቧ"]
 
 
 @pytest.mark.gtk
@@ -217,3 +217,159 @@ def test_fixed_vowel_key_lock_icon(test_cm: ConfigManager) -> None:
     btn_a, _, lbl_a = page._key_button_map["KEY_A"]
     assert "key-fixed" in btn_a.get_css_classes()
     assert "vowel" in lbl_a.get_text()
+
+
+@pytest.mark.gtk
+def test_add_eighth_form_from_picker_and_save(test_cm: ConfigManager) -> None:
+    from geezkey.app.letter_picker_dialog import SingleLetterPickerDialog
+    from geezkey.app.vowel_guide import get_quick_guide_data
+
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    page._v2_on_key_clicked("KEY_W", "W")
+    tile = page.v2_forms_box.get_child_at_index(7).get_child()
+    assert tile.get_child().get_last_child().get_text() == "＋"
+    tile.emit("clicked")
+    picker = next(w for w in Gtk.Window.list_toplevels() if isinstance(w, SingleLetterPickerDialog))
+    try:
+        assert picker.form_index == 8
+        picker.search_entry.set_text("ቧ")
+        picker._update_syllables()
+        row = picker.results_box.get_first_child().get_last_child()
+        row.get_child_at_index(7).get_child().emit("clicked")
+        page._on_v2_save_clicked()
+        saved, result = test_cm.load_layout("vowel")
+        assert result.ok
+        assert saved["layers"]["base"]["KEY_W"][7] == "ቧ"
+        assert get_quick_guide_data(saved, "w")[-1] == ("w+u+a", "ቧ")
+    finally:
+        picker.destroy()
+
+
+@pytest.mark.gtk
+def test_typing_rules_editor(test_cm: ConfigManager) -> None:
+    from geezkey.app.typing_rules_card import RuleEditor
+    from geezkey.app.vowel_guide import get_quick_guide_data
+
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    card = page.typing_rules_card
+    editor = RuleEditor(card, None, "ቧ")
+    editor.sequence.set_text("bwa")
+    assert editor.apply.get_sensitive()
+    assert "ብዋ" in editor.hint.get_text()
+    editor.apply.emit("clicked")
+    assert page.has_unsaved_changes()
+    alias = RuleEditor(card, None, "ቧ")
+    alias.sequence.set_text("bwa")
+    assert not alias.apply.get_sensitive()
+    assert "already" in alias.hint.get_text()
+    alias.sequence.set_text("bw")
+    assert "longest" in alias.hint.get_text()
+    alias.apply.emit("clicked")
+    edit = RuleEditor(card, "bw", "")
+    edit.sequence.set_text("ba")
+    edit.apply.emit("clicked")
+    page._on_v2_save_clicked()
+    saved, result = test_cm.load_layout("vowel")
+    assert result.ok
+    assert saved["typing_rules"] == {"bwa": "ቧ", "ba": "ቧ"}
+    guide = dict(get_quick_guide_data(saved, "b"))
+    assert guide["b+w+a"] == guide["b+a"] == "ቧ"
+    card.remove_rule("ba")
+    page.discard_changes()
+    assert page.v2_session.get_typing_rules() == saved["typing_rules"]
+
+
+@pytest.mark.gtk
+def test_every_form_accepts_a_custom_character(test_cm: ConfigManager) -> None:
+    from geezkey.app.letter_picker_dialog import SingleLetterPickerDialog
+
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    page._v2_on_key_clicked("KEY_B", "B")
+    page.v2_forms_box.get_child_at_index(2).get_child().emit("clicked")
+    picker = next(w for w in Gtk.Window.list_toplevels() if isinstance(w, SingleLetterPickerDialog))
+    try:
+        assert picker.form_index == 3
+        picker.entry_char.set_text("፩፪")
+        apply = picker.entry_char.get_next_sibling()
+        assert not apply.get_sensitive()
+        picker.entry_char.set_text("፩")
+        apply.emit("clicked")
+        assert page.v2_session.get_entry("base", "KEY_B") == list("በቡ፩ባቤብቦ")
+    finally:
+        picker.destroy()
+
+
+@pytest.mark.gtk
+def test_assignment_sections_share_draft_and_save_bar(test_cm: ConfigManager) -> None:
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    assert page.sections.get_visible_child_name() == "keys"
+    page._v2_on_key_clicked("KEY_F", "F")
+    page._on_v2_clear_key_clicked()
+    page.sections.set_visible_child_name("rules")
+    page.set_narrow_mode(True)
+    assert page.section_picker.get_selected() == 1
+    assert page.section_picker.get_visible() and not page.tabs.get_visible()
+    page.section_picker.set_selected(3)
+    assert page.sections.get_visible_child_name() == "consonants"
+    assert page.v2_session.get_entry("base", "KEY_F") is None
+    assert page.btn_save is page.bar_btn_save
+    assert page.save_bar_revealer.get_reveal_child()
+    page.discard_changes()
+    assert page.v2_session.get_entry("base", "KEY_F")
+    assert not page.save_bar_revealer.get_reveal_child()
+    page._v2_on_key_clicked("KEY_A", "A")
+    assert page.sections.get_visible_child_name() == "vowels"
+    assert page.vowel_list.get_row_at_index(3).has_css_class("assignment-highlight")
+
+
+@pytest.mark.gtk
+def test_vowel_swap_requires_confirmation(test_cm: ConfigManager) -> None:
+    from geezkey.app.sequence_editor import SequenceEditor
+
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    edit = SequenceEditor.vowel(page, "consonants", 1, "e", "h", "ሀ")
+    edit.entry.set_text("u")
+    edit.apply_button.emit("clicked")
+    assert edit.apply_button.get_label() == "Swap"
+    assert not page.has_unsaved_changes()
+    edit.entry.set_text("abcd")
+    assert not edit.apply_button.get_sensitive()
+    edit.entry.set_text("u")
+    assert edit.apply_button.get_label() == "Apply"
+    edit.apply_button.emit("clicked")
+    edit.apply_button.emit("clicked")
+    assert page.v2_session.get_vowel_sequences()[1] == ["KEY_U"]
+    assert page.v2_session.get_vowel_sequences()[2] == ["KEY_E"]
+
+
+@pytest.mark.gtk
+@pytest.mark.parametrize("layer", ["normal", "shift"])
+def test_standalone_edit_changes_only_its_table(test_cm: ConfigManager, layer: str) -> None:
+    from geezkey.app.sequence_editor import SequenceEditor
+
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    page.vowel_mode.set_selected(1 if layer == "normal" else 2)
+    other = "normal" if layer == "shift" else "shift"
+    before = page.v2_session.get_standalone_table(other)
+    edit = SequenceEditor.vowel(page, layer, 1, "e", "", "አ")
+    edit.entry.set_text("")
+    edit.apply_button.emit("clicked")
+    assert not page.v2_session.get_standalone_table(layer)["sequences"].get("1")
+    assert page.v2_session.get_standalone_table(other) == before
+    assert page.has_unsaved_changes()
+
+
+@pytest.mark.gtk
+def test_consonant_edit_retains_shift_target(test_cm: ConfigManager) -> None:
+    from geezkey.app.sequence_editor import SequenceEditor
+
+    page = AssignmentsPage(test_cm, layout_key="vowel")
+    target = page.v2_session.get_consonant_sequences()[1]["target"]
+    edit = SequenceEditor.consonant(page, 1)
+    edit.entry.set_text("z")
+    assert not edit.apply_button.get_sensitive()
+    edit.entry.set_text("zh")
+    edit.apply_button.emit("clicked")
+    assert page.v2_session.get_consonant_sequences()[1] == {
+        "target": target, "keys": ["KEY_Z", "KEY_H"]
+    }
