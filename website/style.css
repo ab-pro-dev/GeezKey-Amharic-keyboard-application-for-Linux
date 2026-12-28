@@ -863,8 +863,8 @@ footer .brand {
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(20px, 4vw, 56px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(20px, 2vw, 32px);
   margin: 46px 0 36px;
 }
 .steps figure {
@@ -930,10 +930,16 @@ footer .brand {
   left: -100%;
   top: -85%;
 }
-@media (max-width: 780px) {
+.geezkey .shot {
+  width: 300%;
+  left: -100%;
+  top: -125%;
+}
+@media (max-width: 960px) {
   .steps {
     grid-template-columns: 1fr;
-    margin: 32px 0;
+    max-width: 590px;
+    margin: 32px auto;
     gap: 32px;
   }
   .guide-image > .icon {
