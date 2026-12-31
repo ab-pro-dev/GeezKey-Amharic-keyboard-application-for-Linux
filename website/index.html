@@ -3,11 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GeezKey — Amharic keyboard for Linux</title>
+    <title>GeezKey — Customizable Amharic Keyboard for Linux (Ubuntu, Fedora, Arch)</title>
     <meta
       name="description"
-      content="Customize your Amharic keyboard on Linux with GeezKey. Try GeezKey in your browser, explore the desktop app and install the free IBus input method."
+      content="Free, open-source Amharic keyboard for Linux powered by IBus. Remap keys, customize Ge'ez vowel combinations, and install easily on Ubuntu, Debian, Fedora, Kali, and Arch Linux."
     />
+    <meta
+      name="keywords"
+      content="Amharic keyboard Linux, Ge'ez keyboard Linux, customizable Amharic IME, IBus Amharic, Ubuntu Amharic keyboard, Fedora Amharic keyboard, Arch Linux Amharic, GeezKey"
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://geezkey.vercel.app/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GeezKey" />
+    <meta property="og:url" content="https://geezkey.vercel.app/" />
+    <meta property="og:title" content="GeezKey — Customizable Amharic Keyboard for Linux (Ubuntu, Fedora, Arch)" />
+    <meta property="og:description" content="Free, open-source Amharic keyboard for Linux powered by IBus. Remap keys, customize Ge'ez vowel combinations, and install easily on Ubuntu, Debian, Fedora, Kali, and Arch Linux." />
+    <meta property="og:image" content="https://geezkey.vercel.app/assets/typing.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1079" />
+    <meta property="og:image:height" content="760" />
+    <meta property="og:image:alt" content="GeezKey on Linux showing ሰላም in the practice area above the Amharic vowel guide" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GeezKey — Customizable Amharic Keyboard for Linux (Ubuntu, Fedora, Arch)" />
+    <meta name="twitter:description" content="Free, open-source Amharic keyboard for Linux powered by IBus. Remap keys, customize Ge'ez vowel combinations, and install easily on Ubuntu, Debian, Fedora, Kali, and Arch Linux." />
+    <meta name="twitter:image" content="https://geezkey.vercel.app/assets/typing.png" />
+    <meta name="twitter:image:alt" content="GeezKey on Linux showing ሰላም in the practice area above the Amharic vowel guide" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "GeezKey",
+        "url": "https://geezkey.vercel.app/",
+        "description": "GeezKey is an offline Amharic keyboard for Linux powered by IBus. Remap individual letters, customize vowel combinations and practice with a live vowel guide.",
+        "operatingSystem": "Linux (Ubuntu, Debian, Fedora, Arch Linux, Kali Linux, CachyOS)",
+        "applicationCategory": "UtilitiesApplication",
+        "softwareVersion": "1.4.0",
+        "license": "https://opensource.org/license/mit",
+        "author": {
+          "@type": "Person",
+          "name": "Abera Hagazi"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "screenshot": "https://geezkey.vercel.app/assets/typing.png",
+        "downloadUrl": "https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux/releases/latest",
+        "isAccessibleForFree": true
+      }
+    </script>
     <meta name="theme-color" content="#faf8f2" />
     <link rel="icon" href="assets/mark.svg" />
     <link rel="preload" href="assets/fonts/ethiopic.woff2" as="font" type="font/woff2" crossorigin />
@@ -49,7 +97,7 @@
             <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
           </svg>
         </button>
-        <a class="github" aria-label="GitHub (opens in a new tab)" href="https://github.com/ab-pro-dev/geezkey-apt" target="_blank" rel="noopener noreferrer"
+        <a class="github" aria-label="GeezKey source on GitHub (opens in a new tab)" href="https://github.com/ab-pro-dev/GeezKey-Amharic-keyboard-application-for-Linux" target="_blank" rel="noopener noreferrer"
           ><img src="assets/icons/github.svg" alt="" width="20" height="20" /><span>GitHub</span>
           <svg class="icon"><use href="#external" /></svg
         ></a>
@@ -63,7 +111,7 @@
         <div class="message">
           <h1>Type <em>Amharic</em><br />your way<span>.</span></h1>
           <p>
-            Remap keys, customize vowel combinations, and save your own Amharic keyboard layouts on Linux.
+            GeezKey is a customizable Amharic keyboard for Linux. Remap keys, change vowel combinations and save your own layouts.
           </p>
           <div class="actions">
             <a class="button primary" href="#install"
@@ -187,8 +235,8 @@
                   loading="lazy"
                   id="screen"
                   src="assets/typing.png"
-                  alt="GeezKey typing practice with ሰላም and the vowel guide"
-                  width="1100"
+                  alt="GeezKey on Linux showing ሰላም in the practice area above the Amharic vowel guide"
+                  width="1079"
                   height="760"
                 /><svg class="icon"><use href="#external" /></svg>
               </button>
@@ -336,7 +384,7 @@
           <details>
             <summary>Does GeezKey work offline?</summary>
             <p>
-              Yes. After installation, the input engine processes your text locally. Keystroke logging is off
+              Yes. GeezKey uses IBus to process your text locally after installation. Keystroke logging is off
               by default.
             </p>
           </details>

@@ -1,6 +1,10 @@
-# GeezKey
+# GeezKey — Customizable Amharic keyboard for Linux
 
-GeezKey is a customizable keyboard application and IBus input method engine for typing Amharic on Linux. It provides natural vowel-combination typing (consonant key followed by a vowel key within a configurable wait time), alongside a modern GTK 4 and Libadwaita desktop application to customize key assignments, create, import, export, and switch keyboard layouts.
+GeezKey is a free, open-source Amharic keyboard for Linux powered by IBus. Type `selam` to write **ሰላም**, remap individual keys and customize Ge’ez vowel combinations. The desktop keyboard works offline after installation.
+
+[Try GeezKey in your browser](https://geezkey.vercel.app/#try) · [GeezKey website](https://geezkey.vercel.app/) · [Install GeezKey](#quick-install)
+
+Packages are available for Ubuntu, Debian, Kali Linux, Fedora, Arch Linux and CachyOS.
 
 ## Features
 
